@@ -496,6 +496,10 @@
       badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-red-500/20 border border-red-400/60 text-red-200 transition';
       dot.className = 'w-2 h-2 rounded-full bg-red-400 animate-pulse';
       txt.textContent = `Red lenta · Reintentando (${pend})`;
+    } else if (state.moviendoMesa) {
+      badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-200 transition';
+      dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+      txt.textContent = 'Moviendo mesa...';
     } else if (modo === 'saving' || pend > 0 || _procesandoCola) {
       badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-200 transition';
       dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
@@ -525,6 +529,15 @@
       .replace(/</g, '<')
       .replace(/>/g, '>')
       .replace(/"/g, '"');
+  }
+
+  function unirTextosLocal(a, b, sep) {
+    const t1 = String(a || '').trim();
+    const t2 = String(b || '').trim();
+    if (!t1) return t2;
+    if (!t2) return t1;
+    if (t1.toLowerCase() === t2.toLowerCase()) return t1;
+    return t1 + sep + t2;
   }
 
   function fmtBs(val) {
@@ -826,7 +839,7 @@
       if (state.editandoCantidad || _procesandoCola || _colaAjustes.length > 0 || state.cobrandoMesa || state.moviendoMesa) return;
       if (Date.now() - _ultimoGuardadoTs < 3500) return;
     } else {
-      if (_procesandoCola || _colaAjustes.length > 0) return;
+      if (_procesandoCola || _colaAjustes.length > 0 || state.moviendoMesa) return;
     }
 
     const epochInicio = _syncEpoch;
@@ -835,7 +848,7 @@
       const data = await apiGet('sync');
       // Escudo anti-pisado: si el usuario tocó algo mientras llegaba este sync, se descarta
       if (epochInicio !== _syncEpoch || _procesandoCola || _colaAjustes.length > 0 || state.editandoCantidad || state.cobrandoMesa || state.moviendoMesa) {
-        actualizarBadgeSync(_colaAjustes.length > 0 ? 'saving' : 'ok');
+        actualizarBadgeSync(_colaAjustes.length > 0 || state.moviendoMesa ? 'saving' : 'ok');
         return;
       }
 
@@ -852,7 +865,7 @@
         renderTodo();
       }
     } catch (e) {}
-    actualizarBadgeSync(_colaAjustes.length > 0 ? 'saving' : 'ok');
+    actualizarBadgeSync(_colaAjustes.length > 0 || state.moviendoMesa ? 'saving' : 'ok');
   }
 
   function renderTrabajadoresLogin() {
@@ -1431,8 +1444,8 @@
   }
 
   async function procesarColaAjustes() {
-    if (_procesandoCola || _colaAjustes.length === 0) {
-      if (_colaAjustes.length === 0) actualizarBadgeSync('ok');
+    if (_procesandoCola || state.moviendoMesa || _colaAjustes.length === 0) {
+      if (_colaAjustes.length === 0 && !state.moviendoMesa) actualizarBadgeSync('ok');
       return;
     }
 
@@ -1495,7 +1508,7 @@
       }
     } finally {
       _procesandoCola = false;
-      actualizarBadgeSync(_colaAjustes.length > 0 ? 'saving' : 'ok');
+      actualizarBadgeSync(_colaAjustes.length > 0 || state.moviendoMesa ? 'saving' : 'ok');
     }
   }
 
@@ -1504,8 +1517,11 @@
     ajustarItem(idProducto, -cantActual);
   }
 
-  // --- MOVER / UNIR MESA ---
+  // --- MOVER / UNIR MESA (INSTANTÁNEO CON RESPALDO) ---
   function abrirModalMoverMesa() {
+    if (state.moviendoMesa) {
+      return toast('⏳ Espera un segundo, terminando de mover la mesa...');
+    }
     if (_colaAjustes.length > 0 || _procesandoCola) {
       return toast('⏳ Espera un segundo, guardando productos pendientes...');
     }
@@ -1592,9 +1608,51 @@
 
     if (!confirm(msg)) return;
 
+    const prevMesas = JSON.parse(JSON.stringify(state.mesas));
+    const prevCuentas = JSON.parse(JSON.stringify(state.cuentas));
+    const prevMesaActivaId = state.mesaActivaId;
+    const hora = obtenerHoraActual();
+
     state.moviendoMesa = true;
     _syncEpoch++;
-    toast(esUnion ? 'Uniendo cuentas...' : 'Moviendo mesa...');
+    cerrarModal('modalMoverMesa');
+    actualizarBadgeSync('saving');
+
+    // Cambio inmediato en pantalla sin esperar la red
+    const cuentasOrig = state.cuentas.filter(c => c.id_mesa === origen.id_mesa);
+    state.cuentas = state.cuentas.filter(c => c.id_mesa !== origen.id_mesa);
+    cuentasOrig.forEach(co => {
+      aplicarCambioLocalItem(destino.id_mesa, co.id_producto, co.cantidad_unidades, state.trabajador, hora);
+    });
+
+    const destinoTieneConsumo = state.cuentas.some(c => c.id_mesa === destino.id_mesa && (Number(c.cantidad_unidades) || 0) > 0);
+    const dIdx = state.mesas.findIndex(m => m.id_mesa === destino.id_mesa);
+    const oIdx = state.mesas.findIndex(m => m.id_mesa === origen.id_mesa);
+    if (dIdx >= 0) {
+      state.mesas[dIdx] = {
+        ...state.mesas[dIdx],
+        alias_cliente: unirTextosLocal(destino.alias_cliente, origen.alias_cliente, ' + '),
+        nota_interna: unirTextosLocal(destino.nota_interna, origen.nota_interna, ' | '),
+        estado: destinoTieneConsumo ? 'OCUPADA' : destino.estado,
+        ultimo_trabajador: state.trabajador,
+        ultima_actualizacion: hora
+      };
+    }
+    if (oIdx >= 0) {
+      state.mesas[oIdx] = {
+        ...state.mesas[oIdx],
+        alias_cliente: '',
+        nota_interna: '',
+        estado: 'LIBRE',
+        ultimo_trabajador: state.trabajador,
+        ultima_actualizacion: hora
+      };
+    }
+
+    abrirMesa(destino.id_mesa);
+    toast(esUnion
+      ? `Uniendo cuentas en ${destino.nombre_mesa.toUpperCase()}...`
+      : `Moviendo a ${destino.nombre_mesa.toUpperCase()}...`);
 
     try {
       const res = await apiPost({
@@ -1610,24 +1668,45 @@
         state.cuentas = res.cuentas;
         _ultimoGuardadoTs = Date.now();
         _syncEpoch++;
-        cerrarModal('modalMoverMesa');
-        abrirMesa(destino.id_mesa);
+
+        // Si ya se anotaron productos en la mesa destino mientras se guardaba el traslado, se reaplican encima
+        if (_colaAjustes.length > 0) {
+          const horaRep = obtenerHoraActual();
+          _colaAjustes.forEach(t => {
+            aplicarCambioLocalItem(t.id_mesa, t.id_producto, t.delta, t.trabajador || state.trabajador, horaRep);
+          });
+        }
+
+        renderTodo();
         toast(esUnion
           ? `Cuentas unidas en ${destino.nombre_mesa.toUpperCase()}`
           : `Cuenta movida a ${destino.nombre_mesa.toUpperCase()}`);
       } else {
+        state.mesas = prevMesas;
+        state.cuentas = prevCuentas;
+        if (state.mesaActivaId === destino.id_mesa) abrirMesa(prevMesaActivaId);
+        else renderTodo();
         toast((res && res.error) ? res.error : 'No se pudo mover la mesa');
       }
     } catch (e) {
+      state.mesas = prevMesas;
+      state.cuentas = prevCuentas;
+      if (state.mesaActivaId === destino.id_mesa) abrirMesa(prevMesaActivaId);
+      else renderTodo();
       toast('Error de conexión al mover la mesa');
     } finally {
       state.moviendoMesa = false;
+      if (_colaAjustes.length > 0) {
+        procesarColaAjustes();
+      } else {
+        actualizarBadgeSync('ok');
+      }
     }
   }
 
   async function vaciarMesaAdmin() {
-    if (_colaAjustes.length > 0 || _procesandoCola) {
-      return toast('⏳ Espera un segundo, guardando productos pendientes...');
+    if (state.moviendoMesa || _colaAjustes.length > 0 || _procesandoCola) {
+      return toast('⏳ Espera un segundo, guardando cambios pendientes...');
     }
     const pin = prompt('SEGURIDAD: Ingresa el PIN de Administrador para vaciar toda esta mesa (no se registrará como venta):');
     if (!pin) return;
@@ -1679,8 +1758,8 @@
 
   async function cobrarMesa() {
     if (state.cobrandoMesa) return;
-    if (_colaAjustes.length > 0 || _procesandoCola) {
-      return toast('⏳ Espera un segundo, terminando de guardar productos...');
+    if (state.moviendoMesa || _colaAjustes.length > 0 || _procesandoCola) {
+      return toast('⏳ Espera un segundo, terminando de guardar cambios...');
     }
     if (!confirm('¿Confirmas cobrar y liberar esta mesa?')) return;
 
