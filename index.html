@@ -136,9 +136,9 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 onclick="volverAMesas()" class="font-extrabold text-amber-400 leading-tight text-lg cursor-pointer hover:text-amber-300 tracking-tight">Licorería La Joya</h1>
-            <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300">
+            <span id="syncBadge" class="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 transition">
               <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-400" title="Sincronizado en vivo"></span>
-              En vivo
+              <span id="syncText">En vivo</span>
             </span>
           </div>
           <div class="text-xs text-slate-300 flex flex-wrap items-center gap-2 mt-0.5">
@@ -218,7 +218,8 @@
             <p id="detInfoUlt" class="text-xs text-slate-300 mt-0.5"></p>
           </div>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="abrirModalMoverMesa()" class="bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-300 px-3.5 py-2 rounded-xl text-sm font-semibold transition">🔄 Mover / Unir</button>
           <button onclick="vaciarMesaAdmin()" class="bg-red-500/20 hover:bg-red-500/30 border border-red-400/50 text-red-300 px-3.5 py-2 rounded-xl text-sm font-semibold transition">🗑️ Vaciar mesa</button>
           <button onclick="abrirModalQR()" class="bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/50 text-amber-300 px-3.5 py-2 rounded-xl text-sm font-semibold transition">📱 Ver / Descargar QR</button>
         </div>
@@ -255,12 +256,26 @@
                 <div id="detTotalBs" class="text-sm font-semibold text-slate-100 mt-1">0.00 Bs</div>
               </div>
             </div>
-            <button onclick="cobrarMesa()" class="btn-gold w-full font-extrabold py-3.5 rounded-xl transition text-base">Cobrar y liberar mesa</button>
+            <button id="btnCobrarMesa" onclick="cobrarMesa()" class="btn-gold w-full font-extrabold py-3.5 rounded-xl transition text-base">Cobrar y liberar mesa</button>
           </div>
         </div>
       </div>
     </section>
   </main>
+
+  <!-- MODAL MOVER / UNIR MESA -->
+  <div id="modalMoverMesa" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl p-6 w-full max-w-lg max-h-[85vh] flex flex-col border border-sky-400/40">
+      <div class="flex justify-between items-start gap-3 mb-4 border-b border-slate-700/80 pb-3">
+        <div>
+          <h3 class="text-lg font-extrabold text-sky-300">🔄 Mover o Unir Cuenta</h3>
+          <p id="moverSubtitulo" class="text-xs text-slate-300 mt-0.5"></p>
+        </div>
+        <button onclick="cerrarModal('modalMoverMesa')" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-1.5 rounded-xl text-xs font-semibold">Cerrar</button>
+      </div>
+      <div id="listaDestinosMover" class="flex-1 overflow-y-auto space-y-4 pr-1"></div>
+    </div>
+  </div>
 
   <!-- MODAL NUEVA MESA -->
   <div id="modalNuevaMesa" class="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
@@ -419,6 +434,7 @@
   const API_URL = 'https://script.google.com/macros/s/AKfycbxptni1VZnL2Vc8k0RMJ2BhBxGnvgZw1IJxwjbVbx8Bh262N8r6NQc4tuoMz2uwiTE-/exec';
   const QR_BASE_URL = 'https://la-joya-cuentas.pages.dev/?mesa=';
   const LOGO_FALLBACK = 'https://i.ibb.co/gLJsFsnX/logojoya.png';
+  const COLA_STORAGE_KEY = 'lj_cola_pendiente_v1';
 
   let state = {
     trabajador: localStorage.getItem('lj_trabajador') || '',
@@ -436,19 +452,67 @@
     filtroTipoMesa: 'Todas',
     editandoCantidad: false,
     creandoMesa: false,
+    cobrandoMesa: false,
+    moviendoMesa: false,
     menuComboAbierto: null
   };
 
-  // Cola secuencial anti-duplicados para envíos al servidor
+  // Cola secuencial persistente con reintento automático y protección contra sync viejo
   let _colaAjustes = [];
   let _procesandoCola = false;
+  let _timerDebounceCola = null;
+  let _timerReintentoCola = null;
+  let _syncEpoch = 0;
+  let _ultimoGuardadoTs = 0;
+
+  function cargarColaLocal() {
+    try {
+      const raw = localStorage.getItem(COLA_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function guardarColaLocal() {
+    try {
+      if (_colaAjustes.length > 0) {
+        localStorage.setItem(COLA_STORAGE_KEY, JSON.stringify(_colaAjustes));
+      } else {
+        localStorage.removeItem(COLA_STORAGE_KEY);
+      }
+    } catch (e) {}
+  }
+
+  function actualizarBadgeSync(modo) {
+    const badge = document.getElementById('syncBadge');
+    const dot = document.getElementById('syncDot');
+    const txt = document.getElementById('syncText');
+    if (!badge || !dot || !txt) return;
+
+    const pend = _colaAjustes.length;
+    if (modo === 'retry') {
+      badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-red-500/20 border border-red-400/60 text-red-200 transition';
+      dot.className = 'w-2 h-2 rounded-full bg-red-400 animate-pulse';
+      txt.textContent = `Red lenta · Reintentando (${pend})`;
+    } else if (modo === 'saving' || pend > 0 || _procesandoCola) {
+      badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-200 transition';
+      dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+      txt.textContent = pend > 0 ? `Guardando (${pend})...` : 'Sincronizando...';
+    } else {
+      badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 transition';
+      dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+      txt.textContent = 'En vivo';
+    }
+  }
 
   function toast(msg) {
     const el = document.getElementById('toast');
     el.textContent = msg;
     el.classList.remove('hidden');
     clearTimeout(window._toastT);
-    window._toastT = setTimeout(() => el.classList.add('hidden'), 2400);
+    window._toastT = setTimeout(() => el.classList.add('hidden'), 2600);
   }
 
   function esc(str) {
@@ -715,6 +779,7 @@
 
   async function init() {
     consultarTasaBCV();
+    _colaAjustes = cargarColaLocal();
     try {
       const data = await apiGet('init');
       if (data.ok) {
@@ -722,6 +787,17 @@
         state.productos = data.productos || [];
         state.mesas = data.mesas || [];
         state.cuentas = data.cuentas || [];
+
+        // Si había cambios sin guardar por caída previa de internet, los reaplica y envía
+        if (_colaAjustes.length > 0) {
+          const hora = obtenerHoraActual();
+          _colaAjustes.forEach(t => {
+            aplicarCambioLocalItem(t.id_mesa, t.id_producto, t.delta, t.trabajador || state.trabajador, hora);
+          });
+          actualizarBadgeSync('saving');
+          procesarColaAjustes();
+        }
+
         renderTrabajadoresLogin();
         if (state.trabajador) {
           document.getElementById('loginScreen').classList.add('hidden');
@@ -736,13 +812,34 @@
     }
   }
 
+  window.addEventListener('online', () => {
+    if (_colaAjustes.length > 0) {
+      toast('Conexión recuperada: enviando cambios pendientes...');
+      procesarColaAjustes();
+    } else {
+      syncVivo(true);
+    }
+  });
+
   async function syncVivo(forzar) {
-    if (!forzar && (state.editandoCantidad || _procesandoCola || _colaAjustes.length > 0)) return;
-    const dot = document.getElementById('syncDot');
-    if (dot) dot.classList.replace('bg-emerald-400', 'bg-amber-400');
+    if (!forzar) {
+      if (state.editandoCantidad || _procesandoCola || _colaAjustes.length > 0 || state.cobrandoMesa || state.moviendoMesa) return;
+      if (Date.now() - _ultimoGuardadoTs < 3500) return;
+    } else {
+      if (_procesandoCola || _colaAjustes.length > 0) return;
+    }
+
+    const epochInicio = _syncEpoch;
+    actualizarBadgeSync('saving');
     try {
       const data = await apiGet('sync');
-      if (data.ok && (forzar || (!state.editandoCantidad && !_procesandoCola && _colaAjustes.length === 0))) {
+      // Escudo anti-pisado: si el usuario tocó algo mientras llegaba este sync, se descarta
+      if (epochInicio !== _syncEpoch || _procesandoCola || _colaAjustes.length > 0 || state.editandoCantidad || state.cobrandoMesa || state.moviendoMesa) {
+        actualizarBadgeSync(_colaAjustes.length > 0 ? 'saving' : 'ok');
+        return;
+      }
+
+      if (data.ok) {
         if (data.config) state.config = data.config;
         if (data.productos) state.productos = data.productos;
         state.mesas = data.mesas || [];
@@ -755,7 +852,7 @@
         renderTodo();
       }
     } catch (e) {}
-    if (dot) dot.classList.replace('bg-amber-400', 'bg-emerald-400');
+    actualizarBadgeSync(_colaAjustes.length > 0 ? 'saving' : 'ok');
   }
 
   function renderTrabajadoresLogin() {
@@ -1110,6 +1207,7 @@
     }
     const delta = nueva - cantActual;
     if (delta === 0) return;
+    inputEl.dataset.cantActual = nueva;
     ajustarItem(idProducto, delta);
   }
 
@@ -1289,57 +1387,115 @@
     if (!idMesa || !idProducto || !delta) return;
     const hora = obtenerHoraActual();
 
-    // Actualización optimista inmediata
+    _syncEpoch++;
+    // Actualización optimista inmediata en pantalla
     aplicarCambioLocalItem(idMesa, idProducto, delta, state.trabajador, hora);
     renderTodo();
 
-    // Encola la orden para enviarla en orden estricto sin duplicados
-    _colaAjustes.push({
-      action: 'ajustar_item',
-      action_id: Date.now() + '_' + Math.random().toString(36).slice(2, 8),
-      id_mesa: idMesa,
-      id_producto: idProducto,
-      delta: delta,
-      trabajador: state.trabajador
-    });
+    // Agrupa clics rápidos en la misma mesa y producto si la tarea aún no salió al servidor
+    const inicioEditable = _procesandoCola ? 1 : 0;
+    let fusionado = false;
+    for (let i = _colaAjustes.length - 1; i >= inicioEditable; i--) {
+      const t = _colaAjustes[i];
+      if (!t._enviado && t.id_mesa === idMesa && t.id_producto === idProducto) {
+        t.delta = (Number(t.delta) || 0) + Number(delta);
+        t.trabajador = state.trabajador;
+        if (t.delta === 0) {
+          _colaAjustes.splice(i, 1);
+        }
+        fusionado = true;
+        break;
+      }
+    }
 
-    procesarColaAjustes();
+    if (!fusionado) {
+      _colaAjustes.push({
+        action: 'ajustar_item',
+        action_id: 'aj_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+        id_mesa: idMesa,
+        id_producto: idProducto,
+        delta: Number(delta),
+        trabajador: state.trabajador,
+        _enviado: false
+      });
+    }
+
+    guardarColaLocal();
+    actualizarBadgeSync('saving');
+
+    // Pequeña pausa de 280 ms para agrupar toques seguidos (+1 +1 +1 -> +3)
+    clearTimeout(_timerDebounceCola);
+    _timerDebounceCola = setTimeout(() => {
+      procesarColaAjustes();
+    }, 280);
   }
 
   async function procesarColaAjustes() {
-    if (_procesandoCola) return;
+    if (_procesandoCola || _colaAjustes.length === 0) {
+      if (_colaAjustes.length === 0) actualizarBadgeSync('ok');
+      return;
+    }
+
     _procesandoCola = true;
-    const dot = document.getElementById('syncDot');
-    if (dot) dot.classList.replace('bg-emerald-400', 'bg-amber-400');
+    clearTimeout(_timerReintentoCola);
+    actualizarBadgeSync('saving');
 
     try {
       while (_colaAjustes.length > 0) {
-        const tarea = _colaAjustes.shift();
+        const tarea = _colaAjustes[0];
+        // Marca como enviada para que nuevos clics no modifiquen su delta ni su action_id
+        tarea._enviado = true;
+        guardarColaLocal();
+
+        const payload = {
+          action: tarea.action,
+          action_id: tarea.action_id,
+          id_mesa: tarea.id_mesa,
+          id_producto: tarea.id_producto,
+          delta: tarea.delta,
+          trabajador: tarea.trabajador
+        };
+
         try {
-          const res = await apiPost(tarea);
-          if (res.ok) {
-            // Solo aplica el estado del servidor cuando ya terminó toda la cola
+          const res = await apiPost(payload);
+          if (res && res.ok) {
+            _colaAjustes.shift();
+            guardarColaLocal();
+            _ultimoGuardadoTs = Date.now();
+            _syncEpoch++;
+
+            // Solo sobrescribe con el servidor cuando ya terminó toda la cola
             if (_colaAjustes.length === 0) {
-              state.mesas = res.mesas;
-              state.cuentas = res.cuentas;
+              if (res.mesas) state.mesas = res.mesas;
+              if (res.cuentas) state.cuentas = res.cuentas;
               renderTodo();
+            } else {
+              actualizarBadgeSync('saving');
             }
           } else {
-            toast(res.error || 'Error al actualizar');
-            _colaAjustes = [];
-            await syncVivo(true);
-            break;
+            // Error lógico real del servidor (no de red): quita la tarea fallida y resincroniza
+            toast((res && res.error) ? res.error : 'Error al guardar en servidor');
+            _colaAjustes.shift();
+            guardarColaLocal();
+            if (_colaAjustes.length === 0) {
+              _procesandoCola = false;
+              await syncVivo(true);
+              return;
+            }
           }
-        } catch (e) {
-          toast('Error de conexión al actualizar');
-          _colaAjustes = [];
-          await syncVivo(true);
-          break;
+        } catch (err) {
+          // Error de red / internet lento: NO borra la cola, reintenta en 3 seg con el mismo action_id
+          actualizarBadgeSync('retry');
+          toast('⚠️ Internet lento: reintentando guardar automáticamente...');
+          _procesandoCola = false;
+          clearTimeout(_timerReintentoCola);
+          _timerReintentoCola = setTimeout(() => procesarColaAjustes(), 3000);
+          return;
         }
       }
     } finally {
       _procesandoCola = false;
-      if (dot) dot.classList.replace('bg-amber-400', 'bg-emerald-400');
+      actualizarBadgeSync(_colaAjustes.length > 0 ? 'saving' : 'ok');
     }
   }
 
@@ -1348,10 +1504,135 @@
     ajustarItem(idProducto, -cantActual);
   }
 
+  // --- MOVER / UNIR MESA ---
+  function abrirModalMoverMesa() {
+    if (_colaAjustes.length > 0 || _procesandoCola) {
+      return toast('⏳ Espera un segundo, guardando productos pendientes...');
+    }
+    const mesaActual = state.mesas.find(m => m.id_mesa === state.mesaActivaId);
+    if (!mesaActual) return;
+
+    const totActual = getTotalMesa(mesaActual.id_mesa);
+    if (totActual.items === 0 && !mesaActual.alias_cliente && !mesaActual.nota_interna) {
+      return toast('Esta mesa está vacía, no hay consumo para mover');
+    }
+
+    document.getElementById('moverSubtitulo').textContent =
+      `Origen: ${mesaActual.nombre_mesa.toUpperCase()} · Consumo actual: $${totActual.usd.toFixed(2)} (${fmtBs(totActual.bs)})`;
+
+    const otras = state.mesas.filter(m => m.id_mesa !== mesaActual.id_mesa);
+    const libres = otras.filter(m => m.estado !== 'OCUPADA' && getTotalMesa(m.id_mesa).usd === 0);
+    const ocupadas = otras.filter(m => m.estado === 'OCUPADA' || getTotalMesa(m.id_mesa).usd > 0);
+
+    let html = '';
+
+    html += `<div>
+      <h4 class="text-xs font-extrabold uppercase tracking-wider text-emerald-300 mb-2">🟢 Mover a mesa LIBRE (${libres.length})</h4>`;
+    if (libres.length === 0) {
+      html += '<p class="text-xs text-slate-400 bg-slate-900/60 rounded-xl p-3">No hay mesas libres disponibles.</p>';
+    } else {
+      html += `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        ${libres.map(m => `
+          <button type="button" onclick="confirmarMoverOUnir('${esc(m.id_mesa)}', false)"
+            class="bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/50 rounded-xl p-2.5 text-left transition">
+            <div class="font-black text-sm uppercase text-white truncate">${escHtml(m.nombre_mesa)}</div>
+            <div class="text-[11px] text-emerald-300 font-semibold mt-0.5">LIBRE · Mover aquí</div>
+          </button>
+        `).join('')}
+      </div>`;
+    }
+    html += '</div>';
+
+    html += `<div>
+      <h4 class="text-xs font-extrabold uppercase tracking-wider text-amber-300 mb-2">🟡 Unir con mesa OCUPADA (${ocupadas.length})</h4>`;
+    if (ocupadas.length === 0) {
+      html += '<p class="text-xs text-slate-400 bg-slate-900/60 rounded-xl p-3">No hay otras mesas ocupadas para unir.</p>';
+    } else {
+      html += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        ${ocupadas.map(m => {
+          const tot = getTotalMesa(m.id_mesa);
+          return `
+            <button type="button" onclick="confirmarMoverOUnir('${esc(m.id_mesa)}', true)"
+              class="bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/50 rounded-xl p-2.5 text-left flex justify-between items-center gap-2 transition">
+              <div class="min-w-0">
+                <div class="font-black text-sm uppercase text-white truncate">${escHtml(m.nombre_mesa)}</div>
+                <div class="text-[11px] text-slate-300 truncate">${escHtml(m.alias_cliente || 'Sin cliente')}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-sm font-extrabold text-amber-300">$${tot.usd.toFixed(2)}</div>
+                <div class="text-[10px] text-amber-200 font-bold">Unir aquí</div>
+              </div>
+            </button>
+          `;
+        }).join('')}
+      </div>`;
+    }
+    html += '</div>';
+
+    document.getElementById('listaDestinosMover').innerHTML = html;
+    document.getElementById('modalMoverMesa').classList.replace('hidden', 'flex');
+  }
+
+  async function confirmarMoverOUnir(idDestino, esUnion) {
+    if (state.moviendoMesa) return;
+    if (_colaAjustes.length > 0 || _procesandoCola) {
+      return toast('⏳ Espera un segundo, guardando productos pendientes...');
+    }
+
+    const origen = state.mesas.find(m => m.id_mesa === state.mesaActivaId);
+    const destino = state.mesas.find(m => m.id_mesa === idDestino);
+    if (!origen || !destino) return;
+
+    const totOrig = getTotalMesa(origen.id_mesa);
+    const totDest = getTotalMesa(destino.id_mesa);
+
+    const msg = esUnion
+      ? `⚠️ UNIR CUENTAS:\n\n¿Pasar todo el consumo de ${origen.nombre_mesa.toUpperCase()} ($${totOrig.usd.toFixed(2)}) dentro de ${destino.nombre_mesa.toUpperCase()} ($${totDest.usd.toFixed(2)})?\n\n${origen.nombre_mesa.toUpperCase()} quedará LIBRE y los productos repetidos se sumarán en una sola cuenta.`
+      : `¿Mover toda la cuenta de ${origen.nombre_mesa.toUpperCase()} ($${totOrig.usd.toFixed(2)}) a ${destino.nombre_mesa.toUpperCase()}?\n\n${origen.nombre_mesa.toUpperCase()} quedará LIBRE.`;
+
+    if (!confirm(msg)) return;
+
+    state.moviendoMesa = true;
+    _syncEpoch++;
+    toast(esUnion ? 'Uniendo cuentas...' : 'Moviendo mesa...');
+
+    try {
+      const res = await apiPost({
+        action: 'mover_mesa',
+        action_id: 'mov_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        id_mesa_origen: origen.id_mesa,
+        id_mesa_destino: destino.id_mesa,
+        trabajador: state.trabajador
+      });
+
+      if (res && res.ok) {
+        state.mesas = res.mesas;
+        state.cuentas = res.cuentas;
+        _ultimoGuardadoTs = Date.now();
+        _syncEpoch++;
+        cerrarModal('modalMoverMesa');
+        abrirMesa(destino.id_mesa);
+        toast(esUnion
+          ? `Cuentas unidas en ${destino.nombre_mesa.toUpperCase()}`
+          : `Cuenta movida a ${destino.nombre_mesa.toUpperCase()}`);
+      } else {
+        toast((res && res.error) ? res.error : 'No se pudo mover la mesa');
+      }
+    } catch (e) {
+      toast('Error de conexión al mover la mesa');
+    } finally {
+      state.moviendoMesa = false;
+    }
+  }
+
   async function vaciarMesaAdmin() {
+    if (_colaAjustes.length > 0 || _procesandoCola) {
+      return toast('⏳ Espera un segundo, guardando productos pendientes...');
+    }
     const pin = prompt('SEGURIDAD: Ingresa el PIN de Administrador para vaciar toda esta mesa (no se registrará como venta):');
     if (!pin) return;
     toast('Vaciando mesa...');
+    _syncEpoch++;
     try {
       const res = await apiPost({
         action: 'vaciar_mesa',
@@ -1362,6 +1643,8 @@
       if (res.ok) {
         state.mesas = res.mesas;
         state.cuentas = res.cuentas;
+        _ultimoGuardadoTs = Date.now();
+        _syncEpoch++;
         toast('Mesa vaciada correctamente');
         volverAMesas();
       } else {
@@ -1373,6 +1656,7 @@
   }
 
   async function guardarDatosMesa() {
+    _syncEpoch++;
     try {
       const res = await apiPost({
         action: 'actualizar_mesa',
@@ -1383,6 +1667,8 @@
       });
       if (res.ok) {
         state.mesas = res.mesas;
+        _ultimoGuardadoTs = Date.now();
+        _syncEpoch++;
         renderTodo();
         toast('Datos guardados');
       }
@@ -1392,8 +1678,18 @@
   }
 
   async function cobrarMesa() {
+    if (state.cobrandoMesa) return;
+    if (_colaAjustes.length > 0 || _procesandoCola) {
+      return toast('⏳ Espera un segundo, terminando de guardar productos...');
+    }
     if (!confirm('¿Confirmas cobrar y liberar esta mesa?')) return;
+
+    state.cobrandoMesa = true;
+    const btn = document.getElementById('btnCobrarMesa');
+    if (btn) { btn.disabled = true; btn.textContent = 'Cobrando...'; }
+    _syncEpoch++;
     toast('Cobrando mesa...');
+
     try {
       const res = await apiPost({
         action: 'cobrar_mesa',
@@ -1404,6 +1700,8 @@
       if (res.ok) {
         state.mesas = res.mesas;
         state.cuentas = res.cuentas;
+        _ultimoGuardadoTs = Date.now();
+        _syncEpoch++;
         toast('Mesa cobrada y liberada');
         volverAMesas();
       } else {
@@ -1411,6 +1709,9 @@
       }
     } catch (e) {
       toast('Error de conexión al cobrar');
+    } finally {
+      state.cobrandoMesa = false;
+      if (btn) { btn.disabled = false; btn.textContent = 'Cobrar y liberar mesa'; }
     }
   }
 
@@ -1428,6 +1729,7 @@
     state.creandoMesa = true;
     const btn = document.getElementById('btnCrearMesa');
     if (btn) { btn.disabled = true; btn.textContent = 'Creando...'; }
+    _syncEpoch++;
 
     try {
       const res = await apiPost({
@@ -1439,6 +1741,8 @@
       });
       if (res.ok) {
         state.mesas = res.mesas;
+        _ultimoGuardadoTs = Date.now();
+        _syncEpoch++;
         cerrarModal('modalNuevaMesa');
         renderTodo();
         toast('Mesa creada');
