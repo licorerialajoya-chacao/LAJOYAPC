@@ -73,6 +73,34 @@
       transform: translateY(2px);
       box-shadow: 0 2px 0 #b45309;
     }
+    .btn-sky {
+      background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+      color: #ffffff;
+      border-top: 1px solid rgba(186, 230, 253, 0.6);
+      box-shadow: 0 5px 0 #075985, 0 10px 20px -4px rgba(14, 165, 233, 0.45);
+    }
+    .btn-sky:hover {
+      background: linear-gradient(180deg, #7dd3fc 0%, #0ea5e9 100%);
+      transform: translateY(-1px);
+    }
+    .btn-sky:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #075985;
+    }
+    .btn-danger {
+      background: linear-gradient(180deg, #f87171 0%, #dc2626 100%);
+      color: #ffffff;
+      border-top: 1px solid rgba(254, 202, 202, 0.55);
+      box-shadow: 0 5px 0 #991b1b, 0 10px 20px -4px rgba(239, 68, 68, 0.45);
+    }
+    .btn-danger:hover {
+      background: linear-gradient(180deg, #fca5a5 0%, #ef4444 100%);
+      transform: translateY(-1px);
+    }
+    .btn-danger:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #991b1b;
+    }
     .input-obsidian {
       background: rgba(15, 23, 42, 0.92);
       border: 1px solid rgba(148, 163, 184, 0.28);
@@ -427,8 +455,31 @@
     </div>
   </div>
 
+  <!-- MODAL DIÁLOGO PROPIO (REEMPLAZA CONFIRM / PROMPT DE CHROME) -->
+  <div id="modalDialogo" onclick="if(event.target===this) cancelarDialogo()" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div id="dialogoCaja" class="glass-panel rounded-3xl p-6 w-full max-w-md border border-amber-400/50 shadow-2xl">
+      <div class="flex items-center gap-3 mb-3">
+        <div id="dialogoIcono" class="w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 bg-amber-400/20 border border-amber-400/50">⚠️</div>
+        <div class="min-w-0">
+          <h3 id="dialogoTitulo" class="text-lg font-extrabold text-amber-400 leading-tight">Confirmar</h3>
+          <p id="dialogoSubtitulo" class="text-xs text-slate-300 mt-0.5 hidden"></p>
+        </div>
+      </div>
+      <div id="dialogoCuerpo" class="text-sm text-slate-200 leading-relaxed mb-4"></div>
+      <div id="dialogoInputWrap" class="hidden mb-5">
+        <input id="dialogoInput" type="text" autocomplete="off"
+          onkeydown="if(event.key==='Enter'){ event.preventDefault(); aceptarDialogo(); } else if(event.key==='Escape'){ event.preventDefault(); cancelarDialogo(); }"
+          class="input-obsidian w-full rounded-xl px-4 py-3 text-sm" />
+      </div>
+      <div class="flex justify-end gap-2.5 pt-1">
+        <button id="dialogoBtnCancelar" type="button" onclick="cancelarDialogo()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-sm font-semibold transition">Cancelar</button>
+        <button id="dialogoBtnOk" type="button" onclick="aceptarDialogo()" class="btn-gold px-5 py-2.5 rounded-xl font-extrabold text-sm transition">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST -->
-  <div id="toast" class="fixed bottom-4 right-4 z-50 glass-panel border border-amber-400/60 text-white px-4 py-2.5 rounded-xl shadow-2xl text-sm font-medium hidden"></div>
+  <div id="toast" class="fixed bottom-4 right-4 z-[60] glass-panel border border-amber-400/60 text-white px-4 py-2.5 rounded-xl shadow-2xl text-sm font-medium hidden"></div>
 
 <script>
   const API_URL = 'https://script.google.com/macros/s/AKfycbxptni1VZnL2Vc8k0RMJ2BhBxGnvgZw1IJxwjbVbx8Bh262N8r6NQc4tuoMz2uwiTE-/exec';
@@ -454,6 +505,7 @@
     creandoMesa: false,
     cobrandoMesa: false,
     moviendoMesa: false,
+    dialogoAbierto: false,
     menuComboAbierto: null
   };
 
@@ -464,6 +516,131 @@
   let _timerReintentoCola = null;
   let _syncEpoch = 0;
   let _ultimoGuardadoTs = 0;
+
+  // --- SISTEMA DE DIÁLOGOS PROPIOS (SIN VENTANAS NATIVAS DE CHROME) ---
+  let _dialogoResolver = null;
+  let _dialogoModoInput = false;
+
+  function abrirDialogo(opts) {
+    return new Promise((resolve) => {
+      _dialogoResolver = resolve;
+      _dialogoModoInput = !!opts.input;
+      state.dialogoAbierto = true;
+
+      const variante = opts.variante || 'gold';
+      const caja = document.getElementById('dialogoCaja');
+      const icono = document.getElementById('dialogoIcono');
+      const titulo = document.getElementById('dialogoTitulo');
+      const sub = document.getElementById('dialogoSubtitulo');
+      const cuerpo = document.getElementById('dialogoCuerpo');
+      const inpWrap = document.getElementById('dialogoInputWrap');
+      const inp = document.getElementById('dialogoInput');
+      const btnCancel = document.getElementById('dialogoBtnCancelar');
+      const btnOk = document.getElementById('dialogoBtnOk');
+
+      const estilos = {
+        gold: {
+          caja: 'glass-panel rounded-3xl p-6 w-full max-w-md border border-amber-400/55 shadow-2xl',
+          icono: 'w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 bg-amber-400/20 border border-amber-400/50',
+          titulo: 'text-lg font-extrabold text-amber-400 leading-tight',
+          btn: 'btn-gold px-5 py-2.5 rounded-xl font-extrabold text-sm transition'
+        },
+        sky: {
+          caja: 'glass-panel rounded-3xl p-6 w-full max-w-md border border-sky-400/55 shadow-2xl',
+          icono: 'w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 bg-sky-400/20 border border-sky-400/50',
+          titulo: 'text-lg font-extrabold text-sky-300 leading-tight',
+          btn: 'btn-sky px-5 py-2.5 rounded-xl font-extrabold text-sm transition'
+        },
+        danger: {
+          caja: 'glass-panel rounded-3xl p-6 w-full max-w-md border border-red-400/55 shadow-2xl',
+          icono: 'w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 bg-red-500/20 border border-red-400/50',
+          titulo: 'text-lg font-extrabold text-red-400 leading-tight',
+          btn: 'btn-danger px-5 py-2.5 rounded-xl font-extrabold text-sm transition'
+        }
+      }[variante] || {};
+
+      caja.className = estilos.caja;
+      icono.className = estilos.icono;
+      icono.textContent = opts.icono || '⚠️';
+      titulo.className = estilos.titulo;
+      titulo.textContent = opts.titulo || 'Confirmar';
+
+      if (opts.subtitulo) {
+        sub.textContent = opts.subtitulo;
+        sub.classList.remove('hidden');
+      } else {
+        sub.textContent = '';
+        sub.classList.add('hidden');
+      }
+
+      if (opts.html) {
+        cuerpo.innerHTML = opts.html;
+      } else {
+        cuerpo.textContent = opts.mensaje || '';
+      }
+
+      btnCancel.textContent = opts.textoCancelar || 'Cancelar';
+      btnOk.textContent = opts.textoConfirmar || 'Confirmar';
+      btnOk.className = estilos.btn;
+
+      if (opts.input) {
+        inpWrap.classList.remove('hidden');
+        inp.type = opts.input.type || 'text';
+        inp.placeholder = opts.input.placeholder || '';
+        inp.value = opts.input.value || '';
+        inp.className = opts.input.type === 'password'
+          ? 'input-obsidian w-full rounded-xl px-4 py-3 text-center text-lg tracking-widest'
+          : 'input-obsidian w-full rounded-xl px-4 py-3 text-sm';
+      } else {
+        inpWrap.classList.add('hidden');
+        inp.value = '';
+      }
+
+      document.getElementById('modalDialogo').classList.replace('hidden', 'flex');
+
+      setTimeout(() => {
+        if (opts.input) {
+          inp.focus();
+          if (opts.input.value) inp.select();
+        } else {
+          btnOk.focus();
+        }
+      }, 40);
+    });
+  }
+
+  function aceptarDialogo() {
+    if (!_dialogoResolver) return;
+    if (_dialogoModoInput) {
+      const val = document.getElementById('dialogoInput').value.trim();
+      if (!val) {
+        toast('Completa el campo para continuar');
+        document.getElementById('dialogoInput').focus();
+        return;
+      }
+      const res = _dialogoResolver;
+      _dialogoResolver = null;
+      state.dialogoAbierto = false;
+      document.getElementById('modalDialogo').classList.replace('flex', 'hidden');
+      res(val);
+    } else {
+      const res = _dialogoResolver;
+      _dialogoResolver = null;
+      state.dialogoAbierto = false;
+      document.getElementById('modalDialogo').classList.replace('flex', 'hidden');
+      res(true);
+    }
+  }
+
+  function cancelarDialogo() {
+    if (!_dialogoResolver) return;
+    const res = _dialogoResolver;
+    const eraInput = _dialogoModoInput;
+    _dialogoResolver = null;
+    state.dialogoAbierto = false;
+    document.getElementById('modalDialogo').classList.replace('flex', 'hidden');
+    res(eraInput ? null : false);
+  }
 
   function cargarColaLocal() {
     try {
@@ -1513,11 +1690,18 @@
   }
 
   async function eliminarItemConsumo(idProducto, cantActual, nombre) {
-    if (!confirm(`¿Eliminar ${cantActual}x ${nombre} de esta mesa?`)) return;
+    const ok = await abrirDialogo({
+      variante: 'danger',
+      icono: '🗑️',
+      titulo: 'Quitar producto',
+      html: `<p>¿Eliminar <strong class="text-white">${cantActual}x ${escHtml(nombre)}</strong> de esta mesa?</p>`,
+      textoConfirmar: 'Sí, quitar'
+    });
+    if (!ok) return;
     ajustarItem(idProducto, -cantActual);
   }
 
-  // --- MOVER / UNIR MESA (INSTANTÁNEO CON RESPALDO) ---
+  // --- MOVER / UNIR MESA (INSTANTÁNEO CON RESPALDO Y MODAL ELEGANTE) ---
   function abrirModalMoverMesa() {
     if (state.moviendoMesa) {
       return toast('⏳ Espera un segundo, terminando de mover la mesa...');
@@ -1602,11 +1786,38 @@
     const totOrig = getTotalMesa(origen.id_mesa);
     const totDest = getTotalMesa(destino.id_mesa);
 
-    const msg = esUnion
-      ? `⚠️ UNIR CUENTAS:\n\n¿Pasar todo el consumo de ${origen.nombre_mesa.toUpperCase()} ($${totOrig.usd.toFixed(2)}) dentro de ${destino.nombre_mesa.toUpperCase()} ($${totDest.usd.toFixed(2)})?\n\n${origen.nombre_mesa.toUpperCase()} quedará LIBRE y los productos repetidos se sumarán en una sola cuenta.`
-      : `¿Mover toda la cuenta de ${origen.nombre_mesa.toUpperCase()} ($${totOrig.usd.toFixed(2)}) a ${destino.nombre_mesa.toUpperCase()}?\n\n${origen.nombre_mesa.toUpperCase()} quedará LIBRE.`;
+    const resumenHtml = `
+      <div class="grid grid-cols-11 items-center gap-2 my-3">
+        <div class="col-span-5 bg-slate-900/90 border border-slate-700 rounded-2xl p-3 text-center">
+          <div class="text-[10px] font-bold uppercase text-slate-400">Origen</div>
+          <div class="font-black text-base uppercase text-white truncate mt-0.5">${escHtml(origen.nombre_mesa)}</div>
+          <div class="text-amber-400 font-extrabold text-sm mt-0.5">$${totOrig.usd.toFixed(2)}</div>
+        </div>
+        <div class="col-span-1 text-center text-lg font-black ${esUnion ? 'text-amber-400' : 'text-sky-300'}">${esUnion ? '+' : '→'}</div>
+        <div class="col-span-5 bg-slate-900/90 border ${esUnion ? 'border-amber-400/60' : 'border-emerald-400/60'} rounded-2xl p-3 text-center">
+          <div class="text-[10px] font-bold uppercase ${esUnion ? 'text-amber-300' : 'text-emerald-300'}">${esUnion ? 'Destino (Ocupada)' : 'Destino (Libre)'}</div>
+          <div class="font-black text-base uppercase text-white truncate mt-0.5">${escHtml(destino.nombre_mesa)}</div>
+          <div class="${esUnion ? 'text-amber-400' : 'text-emerald-300'} font-extrabold text-sm mt-0.5">$${totDest.usd.toFixed(2)}</div>
+        </div>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        ${esUnion
+          ? `Todo el consumo de <strong class="text-white">${escHtml(origen.nombre_mesa.toUpperCase())}</strong> se sumará dentro de <strong class="text-amber-300">${escHtml(destino.nombre_mesa.toUpperCase())}</strong>. Los productos repetidos se unirán automáticamente y <strong class="text-white">${escHtml(origen.nombre_mesa.toUpperCase())}</strong> quedará <span class="text-emerald-300 font-bold">LIBRE</span>.`
+          : `Toda la cuenta, apodo y nota pasarán a <strong class="text-emerald-300">${escHtml(destino.nombre_mesa.toUpperCase())}</strong>, y <strong class="text-white">${escHtml(origen.nombre_mesa.toUpperCase())}</strong> quedará <span class="text-emerald-300 font-bold">LIBRE</span>.`
+        }
+      </p>
+    `;
 
-    if (!confirm(msg)) return;
+    const confirmado = await abrirDialogo({
+      variante: esUnion ? 'gold' : 'sky',
+      icono: esUnion ? '🔗' : '🔄',
+      titulo: esUnion ? 'Unir cuentas en una sola mesa' : 'Mover cuenta de mesa',
+      subtitulo: esUnion ? 'Fusión de consumos en vivo' : 'Traslado completo de cuenta',
+      html: resumenHtml,
+      textoConfirmar: esUnion ? 'Sí, unir cuentas' : 'Sí, mover mesa'
+    });
+
+    if (!confirmado) return;
 
     const prevMesas = JSON.parse(JSON.stringify(state.mesas));
     const prevCuentas = JSON.parse(JSON.stringify(state.cuentas));
@@ -1708,8 +1919,20 @@
     if (state.moviendoMesa || _colaAjustes.length > 0 || _procesandoCola) {
       return toast('⏳ Espera un segundo, guardando cambios pendientes...');
     }
-    const pin = prompt('SEGURIDAD: Ingresa el PIN de Administrador para vaciar toda esta mesa (no se registrará como venta):');
+    const mesa = state.mesas.find(m => m.id_mesa === state.mesaActivaId);
+    const nombreMesa = mesa ? mesa.nombre_mesa.toUpperCase() : 'ESTA MESA';
+
+    const pin = await abrirDialogo({
+      variante: 'danger',
+      icono: '🔐',
+      titulo: `Vaciar ${nombreMesa}`,
+      subtitulo: 'Acción protegida de administrador',
+      html: `<p class="text-xs text-slate-300">Se eliminará todo el consumo de <strong class="text-white">${escHtml(nombreMesa)}</strong> sin registrarlo como venta. Ingresa el PIN para confirmar:</p>`,
+      input: { type: 'password', placeholder: '••••' },
+      textoConfirmar: 'Vaciar mesa'
+    });
     if (!pin) return;
+
     toast('Vaciando mesa...');
     _syncEpoch++;
     try {
@@ -1761,7 +1984,27 @@
     if (state.moviendoMesa || _colaAjustes.length > 0 || _procesandoCola) {
       return toast('⏳ Espera un segundo, terminando de guardar cambios...');
     }
-    if (!confirm('¿Confirmas cobrar y liberar esta mesa?')) return;
+
+    const mesa = state.mesas.find(m => m.id_mesa === state.mesaActivaId);
+    const tot = getTotalMesa(state.mesaActivaId);
+    const nombreMesa = mesa ? mesa.nombre_mesa.toUpperCase() : 'MESA';
+
+    const ok = await abrirDialogo({
+      variante: 'gold',
+      icono: '💵',
+      titulo: `Cobrar ${nombreMesa}`,
+      subtitulo: mesa && mesa.alias_cliente ? `Cliente: ${mesa.alias_cliente}` : 'Cierre de cuenta y liberación de mesa',
+      html: `
+        <div class="bg-slate-900/90 border border-amber-400/50 rounded-2xl p-4 text-center my-2">
+          <div class="text-xs uppercase tracking-wider text-slate-400 font-bold">Total a cobrar</div>
+          <div class="text-3xl font-black text-amber-400 mt-1">$${tot.usd.toFixed(2)}</div>
+          <div class="text-sm font-bold text-slate-200 mt-0.5">${fmtBs(tot.bs)}</div>
+        </div>
+        <p class="text-xs text-slate-300 mt-2">La venta se guardará en el historial del día y la mesa quedará <span class="text-emerald-300 font-bold">LIBRE</span>.</p>
+      `,
+      textoConfirmar: 'Cobrar y liberar'
+    });
+    if (!ok) return;
 
     state.cobrandoMesa = true;
     const btn = document.getElementById('btnCobrarMesa');
@@ -1933,9 +2176,17 @@
   }
 
   async function limpiarHistorialConPin() {
-    const pin = prompt('SEGURIDAD: Ingresa el PIN de Administrador para reiniciar y borrar TODAS las ventas del día:');
+    const pin = await abrirDialogo({
+      variante: 'danger',
+      icono: '🗑️',
+      titulo: 'Reiniciar ventas del día',
+      subtitulo: 'Esta acción borra el historial en Google Sheets',
+      html: `<p class="text-xs text-slate-300">Se eliminarán todas las ventas cobradas hoy (el inventario y las mesas abiertas no se tocan). Ingresa el PIN de Administrador para confirmar:</p>`,
+      input: { type: 'password', placeholder: '••••' },
+      textoConfirmar: 'Borrar ventas del día'
+    });
     if (!pin) return;
-    if (!confirm('¿Estás seguro? Se borrará todo el historial de ventas del día en Google Sheets.')) return;
+
     toast('Reiniciando historial...');
     try {
       const res = await apiPost({ action: 'limpiar_historial', pin: pin.trim() });
@@ -2140,7 +2391,15 @@
   }
 
   async function limpiarHistorial() {
-    if (!confirm('¿Seguro que deseas borrar todo el historial de ventas?')) return;
+    const ok = await abrirDialogo({
+      variante: 'danger',
+      icono: '🗑️',
+      titulo: 'Limpiar historial de ventas',
+      subtitulo: 'Cierre de caja del día',
+      html: `<p class="text-xs text-slate-300">¿Seguro que deseas borrar todo el historial de ventas del día en Google Sheets? Los productos y mesas abiertas seguirán intactos.</p>`,
+      textoConfirmar: 'Sí, limpiar historial'
+    });
+    if (!ok) return;
     try {
       const res = await apiPost({ action: 'limpiar_historial', pin: state.pin });
       if (res.ok) toast('Historial limpiado');
@@ -2151,7 +2410,15 @@
   }
 
   async function renombrarMesa(id, actual) {
-    const nuevo = prompt('Nuevo nombre para ' + actual, actual);
+    const nuevo = await abrirDialogo({
+      variante: 'gold',
+      icono: '✏️',
+      titulo: 'Renombrar mesa',
+      subtitulo: `Nombre actual: ${String(actual || '').toUpperCase()}`,
+      html: `<p class="text-xs text-slate-300">Escribe el nuevo nombre para esta mesa, barra o cliente:</p>`,
+      input: { type: 'text', placeholder: 'Ej: Mesa 8 o Barra 2', value: actual },
+      textoConfirmar: 'Guardar nombre'
+    });
     if (!nuevo) return;
     try {
       const res = await apiPost({ action: 'renombrar_mesa', pin: state.pin, id_mesa: id, nombre_mesa: nuevo, trabajador: state.trabajador });
@@ -2162,7 +2429,15 @@
   }
 
   async function eliminarMesa(id, nombre) {
-    if (!confirm(`¿Eliminar ${nombre}? (Si ya imprimiste su QR dejará de funcionar)`)) return;
+    const ok = await abrirDialogo({
+      variante: 'danger',
+      icono: '🗑️',
+      titulo: `Eliminar ${String(nombre || '').toUpperCase()}`,
+      subtitulo: 'Esta acción no se puede deshacer',
+      html: `<p class="text-xs text-slate-300">¿Seguro que deseas eliminar <strong class="text-white">${escHtml(String(nombre || '').toUpperCase())}</strong>? Si ya imprimiste su código QR dejará de funcionar.</p>`,
+      textoConfirmar: 'Sí, eliminar'
+    });
+    if (!ok) return;
     try {
       const res = await apiPost({ action: 'eliminar_mesa', pin: state.pin, id_mesa: id });
       if (res.ok) { state.mesas = res.mesas; state.cuentas = res.cuentas; renderAdminListas(); renderTodo(); toast('Mesa eliminada'); }
@@ -2173,10 +2448,21 @@
 
   function cerrarModal(id) { document.getElementById(id).classList.replace('flex', 'hidden'); }
 
-  // Captura automática de pistola láser (teclado rápido + Enter)
+  // Captura automática de pistola láser (teclado rápido + Enter) + atajos de diálogo
   let _scanBuffer = '';
   let _scanTimer = null;
   document.addEventListener('keydown', (e) => {
+    if (state.dialogoAbierto) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelarDialogo();
+      } else if (e.key === 'Enter' && !_dialogoModoInput) {
+        e.preventDefault();
+        aceptarDialogo();
+      }
+      return;
+    }
+
     if (state.editandoCantidad) return;
 
     if (state.capturandoCodigoForm || (document.activeElement && document.activeElement.id === 'pCodigo')) {
