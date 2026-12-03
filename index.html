@@ -177,7 +177,7 @@
         </div>
       </div>
 
-      <!-- BUSCADOR RÁPIDO DE MESAS (ALTO CONTRASTE) -->
+      <!-- BUSCADOR RÁPIDO DE MESAS -->
       <div id="boxBuscadorMesa" class="relative flex-1 min-w-[220px] max-w-sm">
         <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-amber-300 text-base">🔍</span>
         <input id="inputBuscadorMesa" type="text" autocomplete="off"
@@ -204,7 +204,6 @@
 
     <!-- VISTA MESAS -->
     <section id="vistaMesas">
-      <!-- BARRA DE RESUMEN MODERNA -->
       <div class="glass-panel rounded-2xl p-4 mb-4 flex flex-wrap items-center justify-between gap-4 border border-slate-600/70">
         <div class="flex flex-wrap items-center gap-4">
           <div>
@@ -226,14 +225,11 @@
         </div>
       </div>
 
-      <!-- PESTAÑAS DE FILTRO DE MESAS -->
       <div id="filtroTipoMesas" class="flex flex-wrap items-center gap-2 mb-4"></div>
-
-      <!-- CUADRÍCULA 3D DE MESAS, BARRAS Y CLIENTES -->
       <div id="gridMesas" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"></div>
     </section>
 
-    <!-- VISTA DETALLE DE MESA (PANTALLA DIVIDIDA PC) -->
+    <!-- VISTA DETALLE DE MESA -->
     <section id="vistaDetalleMesa" class="hidden">
       <div class="glass-panel flex flex-wrap items-center justify-between gap-3 mb-4 p-3.5 rounded-2xl">
         <div class="flex items-center gap-3">
@@ -291,8 +287,30 @@
     </section>
   </main>
 
+  <!-- MODAL CANTIDAD EXACTA (EVITA ERRORES POR CLICS ACCIDENTALES) -->
+  <div id="modalCantidad" onclick="if(event.target===this) cerrarModal('modalCantidad')" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl p-6 w-full max-w-sm border border-amber-400/50 shadow-2xl">
+      <div class="flex justify-between items-start gap-2 mb-3">
+        <div class="min-w-0">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Fijar cantidad exacta</div>
+          <h3 id="cantProdTitulo" class="text-lg font-extrabold text-white truncate mt-0.5"></h3>
+        </div>
+        <button type="button" onclick="cerrarModal('modalCantidad')" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 px-2.5 py-1 rounded-xl text-xs font-semibold">✕</button>
+      </div>
+      <input type="hidden" id="cantProdId" />
+      <input id="cantProdInput" type="number" min="0" step="1"
+        onkeydown="if(event.key==='Enter'){ event.preventDefault(); confirmarCantidadModal(); } else if(event.key==='Escape'){ cerrarModal('modalCantidad'); }"
+        class="input-obsidian w-full rounded-2xl px-4 py-3 text-center text-2xl font-black text-amber-300 mb-3" />
+      <div id="cantQuickBtns" class="grid grid-cols-3 gap-2 mb-4"></div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="cerrarModal('modalCantidad')" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-sm font-semibold">Cancelar</button>
+        <button type="button" onclick="confirmarCantidadModal()" class="btn-gold px-5 py-2.5 rounded-xl font-extrabold text-sm">Aplicar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL MOVER / UNIR MESA -->
-  <div id="modalMoverMesa" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+  <div id="modalMoverMesa" onclick="if(event.target===this) cerrarModal('modalMoverMesa')" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="glass-panel rounded-3xl p-6 w-full max-w-lg max-h-[85vh] flex flex-col border border-sky-400/40">
       <div class="flex justify-between items-start gap-3 mb-4 border-b border-slate-700/80 pb-3">
         <div>
@@ -306,7 +324,7 @@
   </div>
 
   <!-- MODAL NUEVA MESA -->
-  <div id="modalNuevaMesa" class="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
+  <div id="modalNuevaMesa" onclick="if(event.target===this) cerrarModal('modalNuevaMesa')" class="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="glass-panel rounded-3xl p-6 w-full max-w-sm border border-amber-400/35">
       <h3 class="text-lg font-extrabold text-amber-400 mb-4">+ Nueva Mesa / Barra / Cliente</h3>
       <input id="nmNombre" type="text" placeholder="Ej: Mesa 7, Barra 3 o Cliente 5" class="input-obsidian w-full rounded-xl px-3.5 py-2.5 text-sm mb-3" />
@@ -319,7 +337,7 @@
   </div>
 
   <!-- MODAL QR HD -->
-  <div id="modalQR" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+  <div id="modalQR" onclick="if(event.target===this) cerrarModal('modalQR')" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="glass-panel rounded-3xl p-6 w-full max-w-sm text-center border border-amber-400/35">
       <h3 id="qrTitulo" class="text-xl font-extrabold uppercase text-amber-400 mb-1"></h3>
       <p class="text-xs text-slate-300 mb-4">Escanea para ver tu cuenta en vivo</p>
@@ -334,7 +352,7 @@
   </div>
 
   <!-- MODAL VENTAS / HISTORIAL -->
-  <div id="modalHistorial" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+  <div id="modalHistorial" onclick="if(event.target===this) cerrarModal('modalHistorial')" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="glass-panel rounded-3xl p-6 w-full max-w-4xl max-h-[88vh] flex flex-col border border-emerald-400/30">
       <div class="flex flex-wrap justify-between items-start gap-3 mb-4 border-b border-slate-700/80 pb-3.5">
         <div>
@@ -348,13 +366,10 @@
       </div>
 
       <div class="flex-1 overflow-y-auto space-y-5 pr-1">
-        <!-- RESUMEN POR MESA -->
         <div>
           <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5">Total vendido por mesa</h4>
           <div id="resumenPorMesa" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5"></div>
         </div>
-
-        <!-- DETALLE DE TODAS LAS VENTAS -->
         <div>
           <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5">Detalle de todas las ventas del día</h4>
           <div id="listaHistorial" class="space-y-2.5"></div>
@@ -364,23 +379,20 @@
   </div>
 
   <!-- MODAL ADMIN -->
-  <div id="modalAdmin" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+  <div id="modalAdmin" onclick="if(event.target===this) cerrarModal('modalAdmin')" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="glass-panel rounded-3xl p-6 w-full max-w-4xl max-h-[90vh] flex flex-col border border-amber-400/35">
       <div class="flex justify-between items-center mb-4 border-b border-slate-700/80 pb-3">
         <h3 class="text-xl font-extrabold text-amber-400">🔒 Panel de Administrador</h3>
         <button onclick="cerrarModal('modalAdmin')" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3.5 py-1.5 rounded-xl text-sm font-semibold">Cerrar</button>
       </div>
 
-      <!-- PIN -->
       <div id="adminPinBox" class="py-8 max-w-xs mx-auto text-center">
         <p class="text-sm text-slate-300 mb-3">Ingresa el PIN de Administrador</p>
         <input id="inputPin" type="password" placeholder="••••" class="input-obsidian w-full rounded-xl px-4 py-3 text-center text-lg tracking-widest mb-3" onkeydown="if(event.key==='Enter') validarAdmin()" />
         <button onclick="validarAdmin()" class="btn-gold w-full font-extrabold py-2.5 rounded-xl">Desbloquear</button>
       </div>
 
-      <!-- CONTENIDO ADMIN -->
       <div id="adminContent" class="hidden flex-1 overflow-y-auto space-y-5 pr-1">
-        <!-- TASA Y HISTORIAL -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="bg-[#162033]/90 border border-slate-600/70 p-4 rounded-2xl">
             <div class="flex justify-between items-center mb-2 gap-2">
@@ -403,7 +415,6 @@
           </div>
         </div>
 
-        <!-- GESTIONAR PRODUCTOS -->
         <div id="boxFormProducto" class="bg-[#162033]/90 border border-slate-600/70 p-4 rounded-2xl">
           <div class="flex justify-between items-center mb-3">
             <h4 id="tituloFormProd" class="font-bold text-amber-400">Agregar / Editar Producto</h4>
@@ -430,7 +441,6 @@
           </div>
           <button id="btnGuardarProd" onclick="guardarProducto()" class="btn-gold font-extrabold px-5 py-2 rounded-xl text-sm">Guardar Producto</button>
 
-          <!-- BUSCADOR DE PRODUCTOS EN ADMIN -->
           <div class="mt-4 pt-3 border-t border-slate-700/80 flex items-center gap-2">
             <div class="relative flex-1">
               <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-amber-300 text-sm">🔍</span>
@@ -446,7 +456,6 @@
           <div id="listaProdAdmin" class="mt-3 max-h-56 overflow-y-auto divide-y divide-slate-700/80"></div>
         </div>
 
-        <!-- GESTIONAR MESAS -->
         <div class="bg-[#162033]/90 border border-slate-600/70 p-4 rounded-2xl">
           <h4 class="font-bold text-amber-400 mb-3">Gestionar Mesas</h4>
           <div id="listaMesasAdmin" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
@@ -485,7 +494,7 @@
   const API_URL = 'https://script.google.com/macros/s/AKfycbxptni1VZnL2Vc8k0RMJ2BhBxGnvgZw1IJxwjbVbx8Bh262N8r6NQc4tuoMz2uwiTE-/exec';
   const QR_BASE_URL = 'https://la-joya-cuentas.pages.dev/?mesa=';
   const LOGO_FALLBACK = 'https://i.ibb.co/gLJsFsnX/logojoya.png';
-  const COLA_STORAGE_KEY = 'lj_cola_pendiente_v1';
+  const COLA_SET_STORAGE_KEY = 'lj_pendientes_set_v2';
 
   let state = {
     trabajador: localStorage.getItem('lj_trabajador') || '',
@@ -501,7 +510,6 @@
     mesaActivaId: null,
     categoriaActiva: 'Todos',
     filtroTipoMesa: 'Todas',
-    editandoCantidad: false,
     creandoMesa: false,
     cobrandoMesa: false,
     moviendoMesa: false,
@@ -509,15 +517,15 @@
     menuComboAbierto: null
   };
 
-  // Cola secuencial persistente con reintento automático y protección contra sync viejo
-  let _colaAjustes = [];
+  // Mapa persistente de cantidades exactas pendientes: { "idMesa__idProd": { action, action_id, id_mesa, id_producto, cantidad, trabajador, _enviado } }
+  let _pendientesSet = {};
   let _procesandoCola = false;
   let _timerDebounceCola = null;
   let _timerReintentoCola = null;
   let _syncEpoch = 0;
   let _ultimoGuardadoTs = 0;
 
-  // --- SISTEMA DE DIÁLOGOS PROPIOS (SIN VENTANAS NATIVAS DE CHROME) ---
+  // --- SISTEMA DE DIÁLOGOS PROPIOS ---
   let _dialogoResolver = null;
   let _dialogoModoInput = false;
 
@@ -642,22 +650,27 @@
     res(eraInput ? null : false);
   }
 
-  function cargarColaLocal() {
+  function cantidadPendientes() {
+    return Object.keys(_pendientesSet).length;
+  }
+
+  function cargarPendientesLocal() {
     try {
-      const raw = localStorage.getItem(COLA_STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
+      localStorage.removeItem('lj_cola_pendiente_v1');
+      const raw = localStorage.getItem(COLA_SET_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
     } catch (e) {
-      return [];
+      return {};
     }
   }
 
-  function guardarColaLocal() {
+  function guardarPendientesLocal() {
     try {
-      if (_colaAjustes.length > 0) {
-        localStorage.setItem(COLA_STORAGE_KEY, JSON.stringify(_colaAjustes));
+      if (cantidadPendientes() > 0) {
+        localStorage.setItem(COLA_SET_STORAGE_KEY, JSON.stringify(_pendientesSet));
       } else {
-        localStorage.removeItem(COLA_STORAGE_KEY);
+        localStorage.removeItem(COLA_SET_STORAGE_KEY);
       }
     } catch (e) {}
   }
@@ -668,7 +681,7 @@
     const txt = document.getElementById('syncText');
     if (!badge || !dot || !txt) return;
 
-    const pend = _colaAjustes.length;
+    const pend = cantidadPendientes();
     if (modo === 'retry') {
       badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-red-500/20 border border-red-400/60 text-red-200 transition';
       dot.className = 'w-2 h-2 rounded-full bg-red-400 animate-pulse';
@@ -735,7 +748,6 @@
     return 'Clientes';
   }
 
-  // Normalización segura de códigos de barras (ignora espacios, guiones, .0 y ceros iniciales)
   function normalizarCodigo(str) {
     return String(str || '')
       .trim()
@@ -766,7 +778,6 @@
     return null;
   }
 
-  // Combos: principal + combos_extra (ej: "6:8, 24:22")
   function obtenerCombosExtraLista(prod) {
     const uPrinc = parseInt(prod.unidades_combo, 10) || 0;
     const rawExtra = String(prod.combos_extra || '').trim();
@@ -842,7 +853,6 @@
     return { combos: totalCombos, sueltas, subtotalUsd, subtotalBs, textoDetalle };
   }
 
-  // ÍCONOS 3D VOLUMÉTRICOS CON PEDESTAL LUMINOSO
   function getIcono3D(nombreMesa, isOcupada) {
     const tipo = clasificarMesa(nombreMesa);
     const neon = isOcupada ? '#fbbf24' : '#34d399';
@@ -896,7 +906,6 @@
       `;
     }
 
-    // Mesa 3D con sillas y volumen
     const woodTop = isOcupada ? '#e08234' : '#475569';
     const woodSide1 = isOcupada ? '#a85519' : '#334155';
     const woodSide2 = isOcupada ? '#7c3b0e' : '#1e293b';
@@ -969,7 +978,7 @@
 
   async function init() {
     consultarTasaBCV();
-    _colaAjustes = cargarColaLocal();
+    _pendientesSet = cargarPendientesLocal();
     try {
       const data = await apiGet('init');
       if (data.ok) {
@@ -978,14 +987,13 @@
         state.mesas = data.mesas || [];
         state.cuentas = data.cuentas || [];
 
-        // Si había cambios sin guardar por caída previa de internet, los reaplica y envía
-        if (_colaAjustes.length > 0) {
+        if (cantidadPendientes() > 0) {
           const hora = obtenerHoraActual();
-          _colaAjustes.forEach(t => {
-            aplicarCambioLocalItem(t.id_mesa, t.id_producto, t.delta, t.trabajador || state.trabajador, hora);
+          Object.values(_pendientesSet).forEach(t => {
+            aplicarCantidadExactaLocal(t.id_mesa, t.id_producto, t.cantidad, t.trabajador || state.trabajador, hora);
           });
           actualizarBadgeSync('saving');
-          procesarColaAjustes();
+          procesarColaSet();
         }
 
         renderTrabajadoresLogin();
@@ -1003,9 +1011,9 @@
   }
 
   window.addEventListener('online', () => {
-    if (_colaAjustes.length > 0) {
+    if (cantidadPendientes() > 0) {
       toast('Conexión recuperada: enviando cambios pendientes...');
-      procesarColaAjustes();
+      procesarColaSet();
     } else {
       syncVivo(true);
     }
@@ -1013,19 +1021,18 @@
 
   async function syncVivo(forzar) {
     if (!forzar) {
-      if (state.editandoCantidad || _procesandoCola || _colaAjustes.length > 0 || state.cobrandoMesa || state.moviendoMesa) return;
-      if (Date.now() - _ultimoGuardadoTs < 3500) return;
+      if (_procesandoCola || cantidadPendientes() > 0 || state.cobrandoMesa || state.moviendoMesa) return;
+      if (Date.now() - _ultimoGuardadoTs < 4000) return;
     } else {
-      if (_procesandoCola || _colaAjustes.length > 0 || state.moviendoMesa) return;
+      if (_procesandoCola || cantidadPendientes() > 0 || state.moviendoMesa) return;
     }
 
     const epochInicio = _syncEpoch;
     actualizarBadgeSync('saving');
     try {
       const data = await apiGet('sync');
-      // Escudo anti-pisado: si el usuario tocó algo mientras llegaba este sync, se descarta
-      if (epochInicio !== _syncEpoch || _procesandoCola || _colaAjustes.length > 0 || state.editandoCantidad || state.cobrandoMesa || state.moviendoMesa) {
-        actualizarBadgeSync(_colaAjustes.length > 0 || state.moviendoMesa ? 'saving' : 'ok');
+      if (epochInicio !== _syncEpoch || _procesandoCola || cantidadPendientes() > 0 || state.cobrandoMesa || state.moviendoMesa) {
+        actualizarBadgeSync(cantidadPendientes() > 0 || state.moviendoMesa ? 'saving' : 'ok');
         return;
       }
 
@@ -1042,7 +1049,7 @@
         renderTodo();
       }
     } catch (e) {}
-    actualizarBadgeSync(_colaAjustes.length > 0 || state.moviendoMesa ? 'saving' : 'ok');
+    actualizarBadgeSync(cantidadPendientes() > 0 || state.moviendoMesa ? 'saving' : 'ok');
   }
 
   function renderTrabajadoresLogin() {
@@ -1086,7 +1093,6 @@
     if (state.mesaActivaId) renderDetalleMesa();
   }
 
-  // BUSCADOR RÁPIDO DE MESAS EN EL HEADER
   function filtrarMesasRapido(q) {
     const texto = String(q || '').trim().toLowerCase();
     return state.mesas.filter(m =>
@@ -1219,7 +1225,6 @@
 
       return `
         <div onclick="abrirMesa('${esc(m.id_mesa)}')" class="${cardClass} cursor-pointer rounded-2xl overflow-hidden transition-all duration-200 flex flex-col justify-between">
-          <!-- ZONA SUPERIOR -->
           <div class="p-3 pb-1">
             <div class="flex justify-between items-start gap-1.5 mb-1">
               <h3 class="font-black text-white text-lg sm:text-xl uppercase tracking-wide leading-tight truncate">${escHtml(m.nombre_mesa)}</h3>
@@ -1238,12 +1243,10 @@
             ` : ''}
           </div>
 
-          <!-- ÍCONO 3D VOLUMÉTRICO CENTRAL -->
           <div class="flex items-center justify-center py-1 px-2">
             ${getIcono3D(m.nombre_mesa, isOcupada)}
           </div>
 
-          <!-- FRANJA INFERIOR DE PRECIOS -->
           <div class="${isOcupada ? 'bg-[#1c130b]/90 border-t border-amber-300/35' : 'bg-[#0f1d2e]/90 border-t border-emerald-300/30'} px-3 py-2 text-center">
             <div class="text-xl font-extrabold leading-tight ${isOcupada ? 'text-amber-300' : 'text-slate-100'}">$${tot.usd.toFixed(2)}</div>
             <div class="text-xs font-semibold text-slate-200 mt-0.5">${fmtBs(tot.bs)}</div>
@@ -1277,7 +1280,6 @@
 
   function volverAMesas() {
     state.mesaActivaId = null;
-    state.editandoCantidad = false;
     state.menuComboAbierto = null;
     document.getElementById('dropdownMesas').classList.add('hidden');
     document.getElementById('vistaDetalleMesa').classList.add('hidden');
@@ -1319,6 +1321,46 @@
     ajustarItem(idProd, unidades);
   }
 
+  function abrirModalCantidad(idProducto) {
+    const prod = state.productos.find(p => p.id_producto === idProducto);
+    if (!prod) return;
+    const item = state.cuentas.find(c => c.id_mesa === state.mesaActivaId && c.id_producto === idProducto);
+    const cantActual = item ? (parseInt(item.cantidad_unidades, 10) || 0) : 0;
+
+    document.getElementById('cantProdId').value = idProducto;
+    document.getElementById('cantProdTitulo').textContent = prod.nombre;
+    const inp = document.getElementById('cantProdInput');
+    inp.value = cantActual;
+
+    const sugeridosSet = new Set([0, 1, 6, 12, 24, 30]);
+    if (prod.unidades_combo > 1) sugeridosSet.add(parseInt(prod.unidades_combo, 10));
+    obtenerCombosExtraLista(prod).forEach(ex => sugeridosSet.add(ex.unidades));
+    const sugeridos = Array.from(sugeridosSet).sort((a, b) => a - b);
+
+    document.getElementById('cantQuickBtns').innerHTML = sugeridos.map(n => `
+      <button type="button" onclick="fijarCantidadExacta('${esc(idProducto)}', ${n}); cerrarModal('modalCantidad');"
+        class="py-2 rounded-xl text-xs font-extrabold border transition ${
+          n === 0
+            ? 'bg-red-500/20 hover:bg-red-500/30 border-red-400/50 text-red-200'
+            : 'bg-slate-800 hover:bg-amber-400/20 border-slate-600 hover:border-amber-400/60 text-white'
+        }">
+        ${n === 0 ? '0 (Quitar)' : `${n} und`}
+      </button>
+    `).join('');
+
+    document.getElementById('modalCantidad').classList.replace('hidden', 'flex');
+    setTimeout(() => { inp.focus(); inp.select(); }, 40);
+  }
+
+  function confirmarCantidadModal() {
+    const idProd = document.getElementById('cantProdId').value;
+    const raw = document.getElementById('cantProdInput').value.trim();
+    const nueva = parseInt(raw, 10);
+    if (isNaN(nueva) || nueva < 0) return toast('Cantidad inválida');
+    cerrarModal('modalCantidad');
+    fijarCantidadExacta(idProd, nueva);
+  }
+
   function renderCatalogo() {
     const q = document.getElementById('buscadorProd').value.trim().toLowerCase();
     const cuentasMesa = state.cuentas.filter(c => c.id_mesa === state.mesaActivaId);
@@ -1350,15 +1392,11 @@
             </div>
           </div>
           <div class="flex items-center justify-end gap-1.5">
-            <button onclick="ajustarItem('${esc(p.id_producto)}', -1)" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-white transition">-</button>
-            <input type="number" min="0" value="${cant}" data-cant-actual="${cant}"
-              onfocus="state.editandoCantidad = true; this.select();"
-              onblur="aplicarInputCantidad(this, '${esc(p.id_producto)}')"
-              onkeydown="if(event.key==='Enter'){ this.blur(); }"
-              title="Escribe la cantidad o pon 0 para borrar"
-              class="input-obsidian w-14 h-8 rounded-lg text-center font-bold text-sm" />
-            <button onclick="ajustarItem('${esc(p.id_producto)}', 1)" class="btn-gold w-9 h-8 rounded-lg font-extrabold">+</button>
-            ${p.unidades_combo > 1 ? `<button onclick="ajustarItem('${esc(p.id_producto)}', ${p.unidades_combo})" class="px-2 h-8 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-xs font-bold">+${p.unidades_combo}</button>` : ''}
+            <button type="button" onclick="ajustarItem('${esc(p.id_producto)}', -1)" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-white transition">-</button>
+            <button type="button" onclick="abrirModalCantidad('${esc(p.id_producto)}')" title="Clic para fijar cantidad exacta"
+              class="input-obsidian min-w-[3.5rem] px-2 h-8 rounded-lg text-center font-extrabold text-sm ${cant > 0 ? 'text-amber-300 border-amber-400/60' : 'text-slate-200'} hover:border-amber-400 transition">${cant}</button>
+            <button type="button" onclick="ajustarItem('${esc(p.id_producto)}', 1)" class="btn-gold w-9 h-8 rounded-lg font-extrabold">+</button>
+            ${p.unidades_combo > 1 ? `<button type="button" onclick="ajustarItem('${esc(p.id_producto)}', ${p.unidades_combo})" class="px-2 h-8 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-xs font-bold">+${p.unidades_combo}</button>` : ''}
             ${extras.length > 0 ? `
               <div class="relative">
                 <button type="button" onclick="toggleMenuCombos(event, '${esc(p.id_producto)}')" title="Ver combos adicionales"
@@ -1380,25 +1418,6 @@
         </div>
       `;
     }).join('');
-  }
-
-  function aplicarInputCantidad(inputEl, idProducto) {
-    state.editandoCantidad = false;
-    const cantActual = parseInt(inputEl.dataset.cantActual, 10) || 0;
-    const raw = inputEl.value.trim();
-    if (raw === '') {
-      inputEl.value = cantActual;
-      return;
-    }
-    const nueva = parseInt(raw, 10);
-    if (isNaN(nueva) || nueva < 0) {
-      inputEl.value = cantActual;
-      return toast('Cantidad inválida');
-    }
-    const delta = nueva - cantActual;
-    if (delta === 0) return;
-    inputEl.dataset.cantActual = nueva;
-    ajustarItem(idProducto, delta);
   }
 
   function activarEscaneoCodigoForm() {
@@ -1509,17 +1528,13 @@
 
             <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-700/60">
               <div class="flex items-center gap-1.5">
-                <button onclick="ajustarItem('${esc(c.id_producto)}', -1)" title="Restar 1" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-white transition">-</button>
-                <input type="number" min="0" value="${c.cantidad_unidades}" data-cant-actual="${c.cantidad_unidades}"
-                  onfocus="state.editandoCantidad = true; this.select();"
-                  onblur="aplicarInputCantidad(this, '${esc(c.id_producto)}')"
-                  onkeydown="if(event.key==='Enter'){ this.blur(); }"
-                  title="Escribe la cantidad (ej: 20, 10, 1 o 0 para quitar)"
-                  class="input-obsidian w-16 h-8 rounded-lg text-center font-bold text-sm" />
-                <button onclick="ajustarItem('${esc(c.id_producto)}', 1)" title="Sumar 1" class="btn-gold w-9 h-8 rounded-lg font-extrabold">+</button>
-                ${prod.unidades_combo > 1 ? `<button onclick="ajustarItem('${esc(c.id_producto)}', ${prod.unidades_combo})" title="Sumar combo" class="px-2 h-8 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-xs font-bold">+${prod.unidades_combo}</button>` : ''}
+                <button type="button" onclick="ajustarItem('${esc(c.id_producto)}', -1)" title="Restar 1" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-white transition">-</button>
+                <button type="button" onclick="abrirModalCantidad('${esc(c.id_producto)}')" title="Clic para fijar cantidad exacta"
+                  class="input-obsidian min-w-[4rem] px-2.5 h-8 rounded-lg text-center font-extrabold text-sm text-amber-300 border-amber-400/60 hover:border-amber-300 transition">${c.cantidad_unidades}</button>
+                <button type="button" onclick="ajustarItem('${esc(c.id_producto)}', 1)" title="Sumar 1" class="btn-gold w-9 h-8 rounded-lg font-extrabold">+</button>
+                ${prod.unidades_combo > 1 ? `<button type="button" onclick="ajustarItem('${esc(c.id_producto)}', ${prod.unidades_combo})" title="Sumar combo" class="px-2 h-8 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-xs font-bold">+${prod.unidades_combo}</button>` : ''}
               </div>
-              <button onclick="eliminarItemConsumo('${esc(c.id_producto)}', ${c.cantidad_unidades}, '${esc(prod.nombre)}')" title="Eliminar todo este producto" class="px-2.5 h-8 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-400/40 text-red-300 text-xs font-semibold transition">🗑️ Quitar</button>
+              <button type="button" onclick="eliminarItemConsumo('${esc(c.id_producto)}', ${c.cantidad_unidades}, '${esc(prod.nombre)}')" title="Eliminar todo este producto" class="px-2.5 h-8 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-400/40 text-red-300 text-xs font-semibold transition">🗑️ Quitar</button>
             </div>
           </div>
         `;
@@ -1536,10 +1551,11 @@
     return new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' });
   }
 
-  function aplicarCambioLocalItem(idMesa, idProducto, delta, trabajador, hora) {
+  function aplicarCantidadExactaLocal(idMesa, idProducto, cantidadExacta, trabajador, hora) {
+    const nuevaCant = Math.max(0, parseInt(cantidadExacta, 10) || 0);
     const idx = state.cuentas.findIndex(c => c.id_mesa === idMesa && c.id_producto === idProducto);
+
     if (idx >= 0) {
-      const nuevaCant = (Number(state.cuentas[idx].cantidad_unidades) || 0) + Number(delta);
       if (nuevaCant <= 0) {
         state.cuentas.splice(idx, 1);
       } else {
@@ -1550,11 +1566,11 @@
           hora: hora || state.cuentas[idx].hora
         };
       }
-    } else if (delta > 0) {
+    } else if (nuevaCant > 0) {
       state.cuentas.push({
         id_mesa: idMesa,
         id_producto: idProducto,
-        cantidad_unidades: Number(delta),
+        cantidad_unidades: nuevaCant,
         agregado_por: trabajador,
         hora: hora
       });
@@ -1575,54 +1591,50 @@
   function ajustarItem(idProducto, delta) {
     const idMesa = state.mesaActivaId;
     if (!idMesa || !idProducto || !delta) return;
-    const hora = obtenerHoraActual();
-
-    _syncEpoch++;
-    // Actualización optimista inmediata en pantalla
-    aplicarCambioLocalItem(idMesa, idProducto, delta, state.trabajador, hora);
-    renderTodo();
-
-    // Agrupa clics rápidos en la misma mesa y producto si la tarea aún no salió al servidor
-    const inicioEditable = _procesandoCola ? 1 : 0;
-    let fusionado = false;
-    for (let i = _colaAjustes.length - 1; i >= inicioEditable; i--) {
-      const t = _colaAjustes[i];
-      if (!t._enviado && t.id_mesa === idMesa && t.id_producto === idProducto) {
-        t.delta = (Number(t.delta) || 0) + Number(delta);
-        t.trabajador = state.trabajador;
-        if (t.delta === 0) {
-          _colaAjustes.splice(i, 1);
-        }
-        fusionado = true;
-        break;
-      }
-    }
-
-    if (!fusionado) {
-      _colaAjustes.push({
-        action: 'ajustar_item',
-        action_id: 'aj_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
-        id_mesa: idMesa,
-        id_producto: idProducto,
-        delta: Number(delta),
-        trabajador: state.trabajador,
-        _enviado: false
-      });
-    }
-
-    guardarColaLocal();
-    actualizarBadgeSync('saving');
-
-    // Pequeña pausa de 280 ms para agrupar toques seguidos (+1 +1 +1 -> +3)
-    clearTimeout(_timerDebounceCola);
-    _timerDebounceCola = setTimeout(() => {
-      procesarColaAjustes();
-    }, 280);
+    const actualItem = state.cuentas.find(c => c.id_mesa === idMesa && c.id_producto === idProducto);
+    const cantActual = actualItem ? (parseInt(actualItem.cantidad_unidades, 10) || 0) : 0;
+    const nuevaCant = Math.max(0, cantActual + Number(delta));
+    if (nuevaCant === cantActual) return;
+    fijarCantidadExacta(idProducto, nuevaCant);
   }
 
-  async function procesarColaAjustes() {
-    if (_procesandoCola || state.moviendoMesa || _colaAjustes.length === 0) {
-      if (_colaAjustes.length === 0 && !state.moviendoMesa) actualizarBadgeSync('ok');
+  function fijarCantidadExacta(idProducto, cantidadExacta) {
+    const idMesa = state.mesaActivaId;
+    if (!idMesa || !idProducto) return;
+
+    const nuevaCant = Math.max(0, parseInt(cantidadExacta, 10) || 0);
+    const hora = obtenerHoraActual();
+    const key = idMesa + '__' + idProducto;
+
+    _syncEpoch++;
+    aplicarCantidadExactaLocal(idMesa, idProducto, nuevaCant, state.trabajador, hora);
+    renderTodo();
+
+    // Guarda el estado exacto deseado: reintentar N veces por mal internet siempre envía la misma cantidad exacta
+    _pendientesSet[key] = {
+      action: 'set_item',
+      action_id: 'set_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+      id_mesa: idMesa,
+      id_producto: idProducto,
+      cantidad: nuevaCant,
+      trabajador: state.trabajador,
+      _enviado: false
+    };
+
+    guardarPendientesLocal();
+    actualizarBadgeSync('saving');
+
+    clearTimeout(_timerDebounceCola);
+    _timerDebounceCola = setTimeout(() => {
+      procesarColaSet();
+    }, 260);
+  }
+
+  async function procesarColaSet() {
+    if (_procesandoCola || state.moviendoMesa) return;
+    const keys = Object.keys(_pendientesSet);
+    if (keys.length === 0) {
+      actualizarBadgeSync('ok');
       return;
     }
 
@@ -1631,31 +1643,37 @@
     actualizarBadgeSync('saving');
 
     try {
-      while (_colaAjustes.length > 0) {
-        const tarea = _colaAjustes[0];
-        // Marca como enviada para que nuevos clics no modifiquen su delta ni su action_id
+      while (true) {
+        const pendientesKeys = Object.keys(_pendientesSet);
+        if (pendientesKeys.length === 0) break;
+
+        const key = pendientesKeys[0];
+        const tarea = _pendientesSet[key];
+        const versionEnviadaId = tarea.action_id;
         tarea._enviado = true;
-        guardarColaLocal();
+        guardarPendientesLocal();
 
         const payload = {
-          action: tarea.action,
-          action_id: tarea.action_id,
+          action: 'set_item',
+          action_id: versionEnviadaId,
           id_mesa: tarea.id_mesa,
           id_producto: tarea.id_producto,
-          delta: tarea.delta,
+          cantidad: tarea.cantidad,
           trabajador: tarea.trabajador
         };
 
         try {
           const res = await apiPost(payload);
           if (res && res.ok) {
-            _colaAjustes.shift();
-            guardarColaLocal();
+            if (_pendientesSet[key] && _pendientesSet[key].action_id === versionEnviadaId) {
+              delete _pendientesSet[key];
+              guardarPendientesLocal();
+            }
+
             _ultimoGuardadoTs = Date.now();
             _syncEpoch++;
 
-            // Solo sobrescribe con el servidor cuando ya terminó toda la cola
-            if (_colaAjustes.length === 0) {
+            if (cantidadPendientes() === 0) {
               if (res.mesas) state.mesas = res.mesas;
               if (res.cuentas) state.cuentas = res.cuentas;
               renderTodo();
@@ -1663,29 +1681,29 @@
               actualizarBadgeSync('saving');
             }
           } else {
-            // Error lógico real del servidor (no de red): quita la tarea fallida y resincroniza
             toast((res && res.error) ? res.error : 'Error al guardar en servidor');
-            _colaAjustes.shift();
-            guardarColaLocal();
-            if (_colaAjustes.length === 0) {
+            if (_pendientesSet[key] && _pendientesSet[key].action_id === versionEnviadaId) {
+              delete _pendientesSet[key];
+              guardarPendientesLocal();
+            }
+            if (cantidadPendientes() === 0) {
               _procesandoCola = false;
               await syncVivo(true);
               return;
             }
           }
         } catch (err) {
-          // Error de red / internet lento: NO borra la cola, reintenta en 3 seg con el mismo action_id
           actualizarBadgeSync('retry');
           toast('⚠️ Internet lento: reintentando guardar automáticamente...');
           _procesandoCola = false;
           clearTimeout(_timerReintentoCola);
-          _timerReintentoCola = setTimeout(() => procesarColaAjustes(), 3000);
+          _timerReintentoCola = setTimeout(() => procesarColaSet(), 3000);
           return;
         }
       }
     } finally {
       _procesandoCola = false;
-      actualizarBadgeSync(_colaAjustes.length > 0 || state.moviendoMesa ? 'saving' : 'ok');
+      actualizarBadgeSync(cantidadPendientes() > 0 || state.moviendoMesa ? 'saving' : 'ok');
     }
   }
 
@@ -1698,15 +1716,15 @@
       textoConfirmar: 'Sí, quitar'
     });
     if (!ok) return;
-    ajustarItem(idProducto, -cantActual);
+    fijarCantidadExacta(idProducto, 0);
   }
 
-  // --- MOVER / UNIR MESA (INSTANTÁNEO CON RESPALDO Y MODAL ELEGANTE) ---
+  // --- MOVER / UNIR MESA ---
   function abrirModalMoverMesa() {
     if (state.moviendoMesa) {
       return toast('⏳ Espera un segundo, terminando de mover la mesa...');
     }
-    if (_colaAjustes.length > 0 || _procesandoCola) {
+    if (cantidadPendientes() > 0 || _procesandoCola) {
       return toast('⏳ Espera un segundo, guardando productos pendientes...');
     }
     const mesaActual = state.mesas.find(m => m.id_mesa === state.mesaActivaId);
@@ -1775,7 +1793,7 @@
 
   async function confirmarMoverOUnir(idDestino, esUnion) {
     if (state.moviendoMesa) return;
-    if (_colaAjustes.length > 0 || _procesandoCola) {
+    if (cantidadPendientes() > 0 || _procesandoCola) {
       return toast('⏳ Espera un segundo, guardando productos pendientes...');
     }
 
@@ -1829,11 +1847,12 @@
     cerrarModal('modalMoverMesa');
     actualizarBadgeSync('saving');
 
-    // Cambio inmediato en pantalla sin esperar la red
     const cuentasOrig = state.cuentas.filter(c => c.id_mesa === origen.id_mesa);
     state.cuentas = state.cuentas.filter(c => c.id_mesa !== origen.id_mesa);
     cuentasOrig.forEach(co => {
-      aplicarCambioLocalItem(destino.id_mesa, co.id_producto, co.cantidad_unidades, state.trabajador, hora);
+      const destItem = state.cuentas.find(c => c.id_mesa === destino.id_mesa && c.id_producto === co.id_producto);
+      const suma = (destItem ? (parseInt(destItem.cantidad_unidades, 10) || 0) : 0) + (parseInt(co.cantidad_unidades, 10) || 0);
+      aplicarCantidadExactaLocal(destino.id_mesa, co.id_producto, suma, state.trabajador, hora);
     });
 
     const destinoTieneConsumo = state.cuentas.some(c => c.id_mesa === destino.id_mesa && (Number(c.cantidad_unidades) || 0) > 0);
@@ -1880,11 +1899,10 @@
         _ultimoGuardadoTs = Date.now();
         _syncEpoch++;
 
-        // Si ya se anotaron productos en la mesa destino mientras se guardaba el traslado, se reaplican encima
-        if (_colaAjustes.length > 0) {
+        if (cantidadPendientes() > 0) {
           const horaRep = obtenerHoraActual();
-          _colaAjustes.forEach(t => {
-            aplicarCambioLocalItem(t.id_mesa, t.id_producto, t.delta, t.trabajador || state.trabajador, horaRep);
+          Object.values(_pendientesSet).forEach(t => {
+            aplicarCantidadExactaLocal(t.id_mesa, t.id_producto, t.cantidad, t.trabajador || state.trabajador, horaRep);
           });
         }
 
@@ -1907,8 +1925,8 @@
       toast('Error de conexión al mover la mesa');
     } finally {
       state.moviendoMesa = false;
-      if (_colaAjustes.length > 0) {
-        procesarColaAjustes();
+      if (cantidadPendientes() > 0) {
+        procesarColaSet();
       } else {
         actualizarBadgeSync('ok');
       }
@@ -1916,7 +1934,7 @@
   }
 
   async function vaciarMesaAdmin() {
-    if (state.moviendoMesa || _colaAjustes.length > 0 || _procesandoCola) {
+    if (state.moviendoMesa || cantidadPendientes() > 0 || _procesandoCola) {
       return toast('⏳ Espera un segundo, guardando cambios pendientes...');
     }
     const mesa = state.mesas.find(m => m.id_mesa === state.mesaActivaId);
@@ -1981,7 +1999,7 @@
 
   async function cobrarMesa() {
     if (state.cobrandoMesa) return;
-    if (state.moviendoMesa || _colaAjustes.length > 0 || _procesandoCola) {
+    if (state.moviendoMesa || cantidadPendientes() > 0 || _procesandoCola) {
       return toast('⏳ Espera un segundo, terminando de guardar cambios...');
     }
 
@@ -2448,7 +2466,6 @@
 
   function cerrarModal(id) { document.getElementById(id).classList.replace('flex', 'hidden'); }
 
-  // Captura automática de pistola láser (teclado rápido + Enter) + atajos de diálogo
   let _scanBuffer = '';
   let _scanTimer = null;
   document.addEventListener('keydown', (e) => {
@@ -2463,7 +2480,9 @@
       return;
     }
 
-    if (state.editandoCantidad) return;
+    if (!document.getElementById('modalCantidad').classList.contains('hidden')) {
+      return;
+    }
 
     if (state.capturandoCodigoForm || (document.activeElement && document.activeElement.id === 'pCodigo')) {
       if (e.key === 'Enter') {
