@@ -396,7 +396,11 @@
 
       <div id="adminPinBox" class="py-8 max-w-xs mx-auto text-center">
         <p class="text-sm text-slate-300 mb-3">Ingresa el PIN de Administrador</p>
-        <input id="inputPin" type="password" placeholder="••••" class="input-obsidian w-full rounded-xl px-4 py-3 text-center text-lg tracking-widest mb-3" onkeydown="if(event.key==='Enter') validarAdmin()" />
+        <div class="relative mb-3">
+          <input id="inputPin" type="password" placeholder="••••" class="input-obsidian w-full rounded-xl px-11 py-3 text-center text-lg tracking-widest" onkeydown="if(event.key==='Enter') validarAdmin()" />
+          <button type="button" id="btnTogglePinAdmin" onclick="toggleVisibilidadClave('inputPin', 'btnTogglePinAdmin')" title="Mostrar / ocultar clave"
+            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 hover:text-amber-300 text-lg px-1 transition">👁️</button>
+        </div>
         <button onclick="validarAdmin()" class="btn-gold w-full font-extrabold py-2.5 rounded-xl">Desbloquear</button>
       </div>
 
@@ -483,10 +487,12 @@
         </div>
       </div>
       <div id="dialogoCuerpo" class="text-sm text-slate-200 leading-relaxed mb-4"></div>
-      <div id="dialogoInputWrap" class="hidden mb-5">
+      <div id="dialogoInputWrap" class="hidden mb-5 relative">
         <input id="dialogoInput" type="text" autocomplete="off"
           onkeydown="if(event.key==='Enter'){ event.preventDefault(); aceptarDialogo(); } else if(event.key==='Escape'){ event.preventDefault(); cancelarDialogo(); }"
           class="input-obsidian w-full rounded-xl px-4 py-3 text-sm" />
+        <button type="button" id="btnTogglePinDialogo" onclick="toggleVisibilidadClave('dialogoInput', 'btnTogglePinDialogo')" title="Mostrar / ocultar clave"
+          class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 hover:text-amber-300 text-lg px-1 transition">👁️</button>
       </div>
       <div class="flex justify-end gap-2.5 pt-1">
         <button id="dialogoBtnCancelar" type="button" onclick="cancelarDialogo()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-sm font-semibold transition">Cancelar</button>
@@ -538,6 +544,16 @@
   // --- SISTEMA DE DIÁLOGOS PROPIOS ---
   let _dialogoResolver = null;
   let _dialogoModoInput = false;
+
+  function toggleVisibilidadClave(inputId, btnId) {
+    const inp = document.getElementById(inputId);
+    const btn = document.getElementById(btnId);
+    if (!inp || !btn) return;
+    const mostrar = inp.type === 'password';
+    inp.type = mostrar ? 'text' : 'password';
+    btn.textContent = mostrar ? '🙈' : '👁️';
+    inp.focus();
+  }
 
   function abrirDialogo(opts) {
     return new Promise((resolve) => {
@@ -601,17 +617,25 @@
       btnOk.textContent = opts.textoConfirmar || 'Confirmar';
       btnOk.className = estilos.btn;
 
+      const btnOjoDlg = document.getElementById('btnTogglePinDialogo');
       if (opts.input) {
         inpWrap.classList.remove('hidden');
+        const esClave = opts.input.type === 'password';
         inp.type = opts.input.type || 'text';
         inp.placeholder = opts.input.placeholder || '';
         inp.value = opts.input.value || '';
-        inp.className = opts.input.type === 'password'
-          ? 'input-obsidian w-full rounded-xl px-4 py-3 text-center text-lg tracking-widest'
+        inp.className = esClave
+          ? 'input-obsidian w-full rounded-xl px-11 py-3 text-center text-lg tracking-widest'
           : 'input-obsidian w-full rounded-xl px-4 py-3 text-sm';
+        if (btnOjoDlg) {
+          btnOjoDlg.textContent = '👁️';
+          if (esClave) btnOjoDlg.classList.remove('hidden');
+          else btnOjoDlg.classList.add('hidden');
+        }
       } else {
         inpWrap.classList.add('hidden');
         inp.value = '';
+        if (btnOjoDlg) btnOjoDlg.classList.add('hidden');
       }
 
       document.getElementById('modalDialogo').classList.replace('hidden', 'flex');
@@ -888,7 +912,7 @@
     return { combos: totalCombos, sueltas, subtotalUsd, subtotalBs, textoDetalle };
   }
 
- function getIcono3D(nombreMesa, isOcupada) {
+  function getIcono3D(nombreMesa, isOcupada) {
     const tipo = clasificarMesa(nombreMesa);
     const neon = isOcupada ? '#fbbf24' : '#34d399';
     const glow = isOcupada ? '#f59e0b' : '#10b981';
@@ -1135,7 +1159,6 @@
         if (admTasaEl && document.activeElement !== admTasaEl) {
           admTasaEl.value = getTasaActiva();
         }
-        // Nunca reconstruye el catálogo en medio de un sync salvo que cambien precios/productos o tasa
         renderTodo(productosCambiaron || tasaCambio);
       }
     } catch (e) {}
@@ -1601,7 +1624,6 @@
     const codigo = String(codigoRaw || '').trim();
     if (!codigo) return;
 
-    // Se apaga automáticamente tras procesar la lectura para evitar disparos accidentales
     toggleEscanerMesa(false);
 
     const prod = buscarProductoPorCodigo(codigo);
@@ -1631,7 +1653,11 @@
       renderAdminListas();
       prepararNuevoProducto(codigo);
     } else {
-      document.getElementById('inputPin').value = '';
+      const inpPin = document.getElementById('inputPin');
+      inpPin.value = '';
+      inpPin.type = 'password';
+      const btnOjoAdm = document.getElementById('btnTogglePinAdmin');
+      if (btnOjoAdm) btnOjoAdm.textContent = '👁️';
       document.getElementById('adminPinBox').classList.remove('hidden');
       document.getElementById('adminContent').classList.add('hidden');
     }
@@ -1651,7 +1677,6 @@
     e.stopPropagation();
     _scanBuffer = '';
 
-    // Solo procesa lectura automática de código si el botón Escanear de la mesa fue activado
     if (!state.escanerMesaActivo) return;
 
     const q = e.target.value.trim();
@@ -2396,7 +2421,11 @@
       actualizarIndicadorBCV();
       renderAdminListas();
     } else {
-      document.getElementById('inputPin').value = '';
+      const inpPin = document.getElementById('inputPin');
+      inpPin.value = '';
+      inpPin.type = 'password';
+      const btnOjoAdm = document.getElementById('btnTogglePinAdmin');
+      if (btnOjoAdm) btnOjoAdm.textContent = '👁️';
       document.getElementById('adminPinBox').classList.remove('hidden');
       document.getElementById('adminContent').classList.add('hidden');
     }
@@ -2654,7 +2683,6 @@
       return;
     }
 
-    // Escaneo permitido únicamente en el campo Código de barras del formulario Admin
     if (state.capturandoCodigoForm || (document.activeElement && document.activeElement.id === 'pCodigo')) {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -2668,7 +2696,6 @@
       return;
     }
 
-    // Ignorar cualquier lectura láser mientras no se haya presionado "📷 Escanear" dentro de la mesa
     if (!state.mesaActivaId || !state.escanerMesaActivo) {
       _scanBuffer = '';
       return;
