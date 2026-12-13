@@ -252,16 +252,8 @@
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <!-- IZQUIERDA: CATÁLOGO DE PRODUCTOS -->
         <div id="panelCatalogoMesa" class="lg:col-span-7 glass-panel rounded-2xl p-4 flex flex-col max-h-[75vh]">
-          <div class="flex gap-2 mb-2.5 shrink-0">
-            <input id="buscadorProd" type="text" placeholder="🔍 Buscar producto por nombre o código..." class="input-obsidian flex-1 min-w-0 rounded-xl px-3.5 py-2.5 text-sm placeholder-slate-400" oninput="renderCatalogo()" onkeydown="manejarEnterBuscador(event)" />
-            <button id="btnEscanerMesa" type="button" onclick="toggleEscanerMesa()" title="Activar pistola láser solo para esta mesa"
-              class="bg-slate-800 hover:bg-slate-700 border border-amber-400/50 text-amber-300 px-3.5 py-2.5 rounded-xl text-sm font-extrabold shrink-0 flex items-center gap-1.5 transition">
-              📷 Escanear
-            </button>
-          </div>
-          <div id="bannerEscanerActivo" class="hidden mb-2.5 px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 text-xs font-bold flex items-center justify-between gap-2 shrink-0">
-            <span>🔫 Pistola láser ACTIVA para esta mesa — pasa el código de barras ahora</span>
-            <button type="button" onclick="toggleEscanerMesa(false)" class="underline text-emerald-100 hover:text-white shrink-0">Cancelar</button>
+          <div class="mb-2.5 shrink-0">
+            <input id="buscadorProd" type="text" placeholder="🔍 Buscar producto por nombre o código..." class="input-obsidian w-full rounded-xl px-3.5 py-2.5 text-sm placeholder-slate-400" oninput="registrarTipeoBuscador(); renderCatalogo();" onkeydown="manejarEnterBuscador(event)" />
           </div>
           <div id="filtroCategorias" class="flex items-center gap-2 overflow-x-auto pb-2 mb-3 shrink-0"></div>
           <div id="listaCatalogo" class="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 gap-2.5 overflow-y-auto pr-1 content-start"></div>
@@ -516,7 +508,6 @@
     tasaBcvApi: 0,
     codigoPendienteNuevo: '',
     capturandoCodigoForm: false,
-    escanerMesaActivo: false,
     config: { tasa_bs: 0, trabajadores: [] },
     productos: [],
     productosAdmin: [],
@@ -540,6 +531,8 @@
   let _ultimoGuardadoTs = 0;
   let _ultimaInteraccionCatalogo = 0;
   let _firmaProductosActual = '';
+  let _buscadorPrimerCharTs = 0;
+  let _buscadorUltimoCharTs = 0;
 
   // --- SISTEMA DE DIÁLOGOS PROPIOS ---
   let _dialogoResolver = null;
@@ -1376,40 +1369,11 @@
     document.getElementById('totalCalleBs').textContent = fmtBs(totalCalleBs);
   }
 
-  function toggleEscanerMesa(forzarEstado) {
-    const nuevo = (typeof forzarEstado === 'boolean') ? forzarEstado : !state.escanerMesaActivo;
-    state.escanerMesaActivo = nuevo && Boolean(state.mesaActivaId);
-    _scanBuffer = '';
-    clearTimeout(_scanTimer);
-
-    const btn = document.getElementById('btnEscanerMesa');
-    const banner = document.getElementById('bannerEscanerActivo');
-    if (btn) {
-      if (state.escanerMesaActivo) {
-        btn.className = 'bg-emerald-500/25 hover:bg-emerald-500/35 border-2 border-emerald-400 text-emerald-200 px-3.5 py-2.5 rounded-xl text-sm font-extrabold shrink-0 flex items-center gap-1.5 animate-pulse shadow-[0_0_16px_rgba(16,185,129,0.45)] transition';
-        btn.textContent = '🟢 Escaneando...';
-      } else {
-        btn.className = 'bg-slate-800 hover:bg-slate-700 border border-amber-400/50 text-amber-300 px-3.5 py-2.5 rounded-xl text-sm font-extrabold shrink-0 flex items-center gap-1.5 transition';
-        btn.textContent = '📷 Escanear';
-      }
-    }
-    if (banner) {
-      if (state.escanerMesaActivo) banner.classList.remove('hidden');
-      else banner.classList.add('hidden');
-    }
-
-    if (state.escanerMesaActivo) {
-      if (document.activeElement && typeof document.activeElement.blur === 'function') {
-        document.activeElement.blur();
-      }
-      toast('🔫 Escáner activado para esta mesa: pasa el código ahora');
-    }
-  }
-
   function abrirMesa(idMesa) {
     state.mesaActivaId = idMesa;
     state.menuComboAbierto = null;
-    toggleEscanerMesa(false);
+    _scanBuffer = '';
+    clearTimeout(_scanTimer);
     document.getElementById('dropdownMesas').classList.add('hidden');
     document.getElementById('vistaMesas').classList.add('hidden');
     document.getElementById('vistaDetalleMesa').classList.remove('hidden');
@@ -1425,7 +1389,8 @@
   function volverAMesas() {
     state.mesaActivaId = null;
     state.menuComboAbierto = null;
-    toggleEscanerMesa(false);
+    _scanBuffer = '';
+    clearTimeout(_scanTimer);
     document.getElementById('dropdownMesas').classList.add('hidden');
     document.getElementById('vistaDetalleMesa').classList.add('hidden');
     document.getElementById('vistaMesas').classList.remove('hidden');
@@ -1624,8 +1589,6 @@
     const codigo = String(codigoRaw || '').trim();
     if (!codigo) return;
 
-    toggleEscanerMesa(false);
-
     const prod = buscarProductoPorCodigo(codigo);
 
     if (prod) {
@@ -1671,20 +1634,37 @@
     setTimeout(() => document.getElementById('pNombre').focus(), 150);
   }
 
+  function registrarTipeoBuscador() {
+    const ahora = Date.now();
+    const val = document.getElementById('buscadorProd').value;
+    if (!val || val.length <= 1 || (ahora - _buscadorUltimoCharTs) > 400) {
+      _buscadorPrimerCharTs = ahora;
+    }
+    _buscadorUltimoCharTs = ahora;
+  }
+
   function manejarEnterBuscador(e) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
     e.stopPropagation();
     _scanBuffer = '';
 
-    if (!state.escanerMesaActivo) return;
-
     const q = e.target.value.trim();
     if (!q) return;
 
-    e.target.value = '';
-    renderCatalogo();
-    procesarCodigoPistola(q);
+    const ahora = Date.now();
+    const duracionMs = ahora - _buscadorPrimerCharTs;
+    const esEscaneoRapido = q.length >= 4 && duracionMs > 0 && duracionMs <= 450 && (ahora - _buscadorUltimoCharTs) <= 250;
+    const esCodigoRegistrado = Boolean(buscarProductoPorCodigo(q));
+    const esCodigoNumericoLargo = /^\d{6,}$/.test(q);
+
+    if (esCodigoRegistrado || esEscaneoRapido || esCodigoNumericoLargo) {
+      e.target.value = '';
+      _buscadorPrimerCharTs = 0;
+      _buscadorUltimoCharTs = 0;
+      renderCatalogo();
+      procesarCodigoPistola(q);
+    }
   }
 
   function renderConsumo() {
@@ -2412,7 +2392,6 @@
   }
 
   function abrirAdmin() {
-    toggleEscanerMesa(false);
     document.getElementById('modalAdmin').classList.replace('hidden', 'flex');
     if (state.pin) {
       document.getElementById('adminPinBox').classList.add('hidden');
@@ -2665,6 +2644,14 @@
 
   function cerrarModal(id) { document.getElementById(id).classList.replace('flex', 'hidden'); }
 
+  function hayModalAbierto() {
+    const ids = ['modalCantidad', 'modalMoverMesa', 'modalNuevaMesa', 'modalQR', 'modalHistorial', 'modalAdmin'];
+    return ids.some(id => {
+      const el = document.getElementById(id);
+      return el && !el.classList.contains('hidden');
+    });
+  }
+
   let _scanBuffer = '';
   let _scanTimer = null;
   document.addEventListener('keydown', (e) => {
@@ -2676,10 +2663,6 @@
         e.preventDefault();
         aceptarDialogo();
       }
-      return;
-    }
-
-    if (!document.getElementById('modalCantidad').classList.contains('hidden')) {
       return;
     }
 
@@ -2696,15 +2679,8 @@
       return;
     }
 
-    if (!state.mesaActivaId || !state.escanerMesaActivo) {
+    if (!state.mesaActivaId || hayModalAbierto()) {
       _scanBuffer = '';
-      return;
-    }
-
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      toggleEscanerMesa(false);
-      toast('Escáner cancelado');
       return;
     }
 
