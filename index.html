@@ -251,9 +251,17 @@
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <!-- IZQUIERDA: CATÁLOGO DE PRODUCTOS -->
-        <div class="lg:col-span-7 glass-panel rounded-2xl p-4 flex flex-col max-h-[75vh]">
-          <div class="flex gap-2 mb-3 shrink-0">
-            <input id="buscadorProd" type="text" placeholder="🔍 Buscar producto o pasar pistola láser + Enter..." class="input-obsidian flex-1 rounded-xl px-3.5 py-2.5 text-sm placeholder-slate-400" oninput="renderCatalogo()" onkeydown="manejarEnterBuscador(event)" />
+        <div id="panelCatalogoMesa" class="lg:col-span-7 glass-panel rounded-2xl p-4 flex flex-col max-h-[75vh]">
+          <div class="flex gap-2 mb-2.5 shrink-0">
+            <input id="buscadorProd" type="text" placeholder="🔍 Buscar producto por nombre o código..." class="input-obsidian flex-1 min-w-0 rounded-xl px-3.5 py-2.5 text-sm placeholder-slate-400" oninput="renderCatalogo()" onkeydown="manejarEnterBuscador(event)" />
+            <button id="btnEscanerMesa" type="button" onclick="toggleEscanerMesa()" title="Activar pistola láser solo para esta mesa"
+              class="bg-slate-800 hover:bg-slate-700 border border-amber-400/50 text-amber-300 px-3.5 py-2.5 rounded-xl text-sm font-extrabold shrink-0 flex items-center gap-1.5 transition">
+              📷 Escanear
+            </button>
+          </div>
+          <div id="bannerEscanerActivo" class="hidden mb-2.5 px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 text-xs font-bold flex items-center justify-between gap-2 shrink-0">
+            <span>🔫 Pistola láser ACTIVA para esta mesa — pasa el código de barras ahora</span>
+            <button type="button" onclick="toggleEscanerMesa(false)" class="underline text-emerald-100 hover:text-white shrink-0">Cancelar</button>
           </div>
           <div id="filtroCategorias" class="flex items-center gap-2 overflow-x-auto pb-2 mb-3 shrink-0"></div>
           <div id="listaCatalogo" class="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 gap-2.5 overflow-y-auto pr-1 content-start"></div>
@@ -502,6 +510,7 @@
     tasaBcvApi: 0,
     codigoPendienteNuevo: '',
     capturandoCodigoForm: false,
+    escanerMesaActivo: false,
     config: { tasa_bs: 0, trabajadores: [] },
     productos: [],
     productosAdmin: [],
@@ -517,13 +526,14 @@
     menuComboAbierto: null
   };
 
-  // Mapa persistente de cantidades exactas pendientes: { "idMesa__idProd": { action, action_id, id_mesa, id_producto, cantidad, trabajador, _enviado } }
   let _pendientesSet = {};
   let _procesandoCola = false;
   let _timerDebounceCola = null;
   let _timerReintentoCola = null;
   let _syncEpoch = 0;
   let _ultimoGuardadoTs = 0;
+  let _ultimaInteraccionCatalogo = 0;
+  let _firmaProductosActual = '';
 
   // --- SISTEMA DE DIÁLOGOS PROPIOS ---
   let _dialogoResolver = null;
@@ -719,6 +729,31 @@
       .replace(/</g, '<')
       .replace(/>/g, '>')
       .replace(/"/g, '"');
+  }
+
+  function soltarFocoBoton() {
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+      document.activeElement.blur();
+    }
+  }
+
+  function deduplicarProductos(lista) {
+    const vistos = new Set();
+    const limpia = [];
+    (lista || []).forEach(p => {
+      if (!p || !p.id_producto) return;
+      const id = String(p.id_producto).trim();
+      if (!id || vistos.has(id)) return;
+      vistos.add(id);
+      limpia.push({ ...p, id_producto: id });
+    });
+    return limpia;
+  }
+
+  function calcularFirmaProductos(lista) {
+    return (lista || []).map(p =>
+      `${p.id_producto}|${p.nombre}|${p.categoria}|${p.precio_usd}|${p.unidades_combo}|${p.precio_combo_usd}|${p.combos_extra}|${p.codigo_barra}|${p.imagen_url}`
+    ).join(';;');
   }
 
   function unirTextosLocal(a, b, sep) {
@@ -979,11 +1014,20 @@
   async function init() {
     consultarTasaBCV();
     _pendientesSet = cargarPendientesLocal();
+
+    const panelCat = document.getElementById('panelCatalogoMesa');
+    if (panelCat) {
+      ['pointerdown', 'mousemove', 'touchstart', 'wheel'].forEach(ev => {
+        panelCat.addEventListener(ev, () => { _ultimaInteraccionCatalogo = Date.now(); }, { passive: true });
+      });
+    }
+
     try {
       const data = await apiGet('init');
       if (data.ok) {
         state.config = data.config || { tasa_bs: 0, trabajadores: [] };
-        state.productos = data.productos || [];
+        state.productos = deduplicarProductos(data.productos || []);
+        _firmaProductosActual = calcularFirmaProductos(state.productos);
         state.mesas = data.mesas || [];
         state.cuentas = data.cuentas || [];
 
@@ -1001,7 +1045,7 @@
           document.getElementById('loginScreen').classList.add('hidden');
           document.getElementById('lblTrabajador').textContent = state.trabajador;
         }
-        renderTodo();
+        renderTodo(true);
         setInterval(syncVivo, 7000);
         setInterval(consultarTasaBCV, 900000);
       }
@@ -1023,6 +1067,7 @@
     if (!forzar) {
       if (_procesandoCola || cantidadPendientes() > 0 || state.cobrandoMesa || state.moviendoMesa) return;
       if (Date.now() - _ultimoGuardadoTs < 4000) return;
+      if (state.mesaActivaId && (Date.now() - _ultimaInteraccionCatalogo < 3500)) return;
     } else {
       if (_procesandoCola || cantidadPendientes() > 0 || state.moviendoMesa) return;
     }
@@ -1037,8 +1082,21 @@
       }
 
       if (data.ok) {
+        const tasaAnterior = getTasaActiva();
         if (data.config) state.config = data.config;
-        if (data.productos) state.productos = data.productos;
+        const tasaCambio = getTasaActiva() !== tasaAnterior;
+
+        let productosCambiaron = false;
+        if (data.productos) {
+          const limpios = deduplicarProductos(data.productos);
+          const nuevaFirma = calcularFirmaProductos(limpios);
+          if (nuevaFirma !== _firmaProductosActual) {
+            state.productos = limpios;
+            _firmaProductosActual = nuevaFirma;
+            productosCambiaron = true;
+          }
+        }
+
         state.mesas = data.mesas || [];
         state.cuentas = data.cuentas || [];
 
@@ -1046,7 +1104,8 @@
         if (admTasaEl && document.activeElement !== admTasaEl) {
           admTasaEl.value = getTasaActiva();
         }
-        renderTodo();
+        // Nunca reconstruye el catálogo en medio de un sync salvo que cambien precios/productos o tasa
+        renderTodo(productosCambiaron || tasaCambio);
       }
     } catch (e) {}
     actualizarBadgeSync(cantidadPendientes() > 0 || state.moviendoMesa ? 'saving' : 'ok');
@@ -1086,11 +1145,11 @@
     return { usd, bs: Math.round(usd * getTasaActiva() * 100) / 100, items: cuentasMesa.length };
   }
 
-  function renderTodo() {
+  function renderTodo(reconstruirCatalogo = false) {
     document.getElementById('lblTasa').textContent = `${getTasaActiva().toFixed(2)} Bs`;
     actualizarIndicadorBCV();
     renderMesas();
-    if (state.mesaActivaId) renderDetalleMesa();
+    if (state.mesaActivaId) renderDetalleMesa(reconstruirCatalogo);
   }
 
   function filtrarMesasRapido(q) {
@@ -1263,9 +1322,40 @@
     document.getElementById('totalCalleBs').textContent = fmtBs(totalCalleBs);
   }
 
+  function toggleEscanerMesa(forzarEstado) {
+    const nuevo = (typeof forzarEstado === 'boolean') ? forzarEstado : !state.escanerMesaActivo;
+    state.escanerMesaActivo = nuevo && Boolean(state.mesaActivaId);
+    _scanBuffer = '';
+    clearTimeout(_scanTimer);
+
+    const btn = document.getElementById('btnEscanerMesa');
+    const banner = document.getElementById('bannerEscanerActivo');
+    if (btn) {
+      if (state.escanerMesaActivo) {
+        btn.className = 'bg-emerald-500/25 hover:bg-emerald-500/35 border-2 border-emerald-400 text-emerald-200 px-3.5 py-2.5 rounded-xl text-sm font-extrabold shrink-0 flex items-center gap-1.5 animate-pulse shadow-[0_0_16px_rgba(16,185,129,0.45)] transition';
+        btn.textContent = '🟢 Escaneando...';
+      } else {
+        btn.className = 'bg-slate-800 hover:bg-slate-700 border border-amber-400/50 text-amber-300 px-3.5 py-2.5 rounded-xl text-sm font-extrabold shrink-0 flex items-center gap-1.5 transition';
+        btn.textContent = '📷 Escanear';
+      }
+    }
+    if (banner) {
+      if (state.escanerMesaActivo) banner.classList.remove('hidden');
+      else banner.classList.add('hidden');
+    }
+
+    if (state.escanerMesaActivo) {
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+      toast('🔫 Escáner activado para esta mesa: pasa el código ahora');
+    }
+  }
+
   function abrirMesa(idMesa) {
     state.mesaActivaId = idMesa;
     state.menuComboAbierto = null;
+    toggleEscanerMesa(false);
     document.getElementById('dropdownMesas').classList.add('hidden');
     document.getElementById('vistaMesas').classList.add('hidden');
     document.getElementById('vistaDetalleMesa').classList.remove('hidden');
@@ -1275,12 +1365,13 @@
       document.getElementById('detNota').value = mesa.nota_interna || '';
     }
     renderCategorias();
-    renderDetalleMesa();
+    renderDetalleMesa(true);
   }
 
   function volverAMesas() {
     state.mesaActivaId = null;
     state.menuComboAbierto = null;
+    toggleEscanerMesa(false);
     document.getElementById('dropdownMesas').classList.add('hidden');
     document.getElementById('vistaDetalleMesa').classList.add('hidden');
     document.getElementById('vistaMesas').classList.remove('hidden');
@@ -1294,7 +1385,7 @@
     ).join('');
   }
 
-  function renderDetalleMesa() {
+  function renderDetalleMesa(reconstruirCatalogo = false) {
     const mesa = state.mesas.find(m => m.id_mesa === state.mesaActivaId);
     if (!mesa) return volverAMesas();
 
@@ -1305,7 +1396,11 @@
     estEl.className = `text-xs px-2.5 py-0.5 rounded-full font-extrabold border ${isOcupada ? 'bg-amber-400/20 border-amber-300/60 text-amber-200' : 'bg-emerald-400/20 border-emerald-300/50 text-emerald-200'}`;
     document.getElementById('detInfoUlt').textContent = mesa.ultimo_trabajador ? `Último: ${mesa.ultimo_trabajador} (${mesa.ultima_actualizacion})` : '';
 
-    renderCatalogo();
+    if (reconstruirCatalogo) {
+      renderCatalogo();
+    } else {
+      actualizarContadoresCatalogoEnSitio();
+    }
     renderConsumo();
   }
 
@@ -1318,10 +1413,12 @@
   function seleccionarComboExtra(e, idProd, unidades) {
     e.stopPropagation();
     state.menuComboAbierto = null;
+    renderCatalogo();
     ajustarItem(idProd, unidades);
   }
 
   function abrirModalCantidad(idProducto) {
+    soltarFocoBoton();
     const prod = state.productos.find(p => p.id_producto === idProducto);
     if (!prod) return;
     const item = state.cuentas.find(c => c.id_mesa === state.mesaActivaId && c.id_producto === idProducto);
@@ -1361,6 +1458,46 @@
     fijarCantidadExacta(idProd, nueva);
   }
 
+  function actualizarContadoresCatalogoEnSitio() {
+    const listaEl = document.getElementById('listaCatalogo');
+    if (!listaEl) return;
+    const cards = listaEl.querySelectorAll('[data-prod-id]');
+    if (!cards.length) {
+      renderCatalogo();
+      return;
+    }
+
+    const cuentasMesa = state.cuentas.filter(c => c.id_mesa === state.mesaActivaId);
+    const mapaCant = {};
+    cuentasMesa.forEach(c => {
+      mapaCant[String(c.id_producto)] = parseInt(c.cantidad_unidades, 10) || 0;
+    });
+
+    cards.forEach(card => {
+      const idProd = card.getAttribute('data-prod-id');
+      const cant = mapaCant[idProd] || 0;
+      const qtyBtn = card.querySelector('[data-qty-prod]');
+      if (qtyBtn && qtyBtn.textContent !== String(cant)) {
+        qtyBtn.textContent = cant;
+      }
+      if (cant > 0) {
+        card.classList.add('border-amber-400/80', 'shadow-[0_0_16px_-6px_rgba(245,158,11,0.45)]');
+        card.classList.remove('border-slate-700/80', 'hover:border-slate-500');
+        if (qtyBtn) {
+          qtyBtn.classList.add('text-amber-300', 'border-amber-400/60');
+          qtyBtn.classList.remove('text-slate-200');
+        }
+      } else {
+        card.classList.remove('border-amber-400/80', 'shadow-[0_0_16px_-6px_rgba(245,158,11,0.45)]');
+        card.classList.add('border-slate-700/80', 'hover:border-slate-500');
+        if (qtyBtn) {
+          qtyBtn.classList.remove('text-amber-300', 'border-amber-400/60');
+          qtyBtn.classList.add('text-slate-200');
+        }
+      }
+    });
+  }
+
   function renderCatalogo() {
     const q = document.getElementById('buscadorProd').value.trim().toLowerCase();
     const cuentasMesa = state.cuentas.filter(c => c.id_mesa === state.mesaActivaId);
@@ -1382,7 +1519,7 @@
       const abierto = state.menuComboAbierto === p.id_producto;
 
       return `
-        <div class="relative bg-[#162033]/95 border ${cant > 0 ? 'border-amber-400/80 shadow-[0_0_16px_-6px_rgba(245,158,11,0.45)]' : 'border-slate-700/80 hover:border-slate-500'} rounded-xl p-2.5 flex flex-col justify-between gap-2.5 transition">
+        <div data-prod-id="${escHtml(p.id_producto)}" class="relative bg-[#162033]/95 border ${cant > 0 ? 'border-amber-400/80 shadow-[0_0_16px_-6px_rgba(245,158,11,0.45)]' : 'border-slate-700/80 hover:border-slate-500'} rounded-xl p-2.5 flex flex-col justify-between gap-2.5 transition">
           <div class="flex gap-3 items-center">
             <img src="${escHtml(img)}" onerror="this.onerror=null;this.src='${LOGO_FALLBACK}'" class="w-20 h-20 rounded-xl object-contain p-1 bg-white shrink-0 ring-1 ring-slate-500/80 shadow-md" />
             <div class="min-w-0 flex-1">
@@ -1393,7 +1530,7 @@
           </div>
           <div class="flex items-center justify-end gap-1.5">
             <button type="button" onclick="ajustarItem('${esc(p.id_producto)}', -1)" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-white transition">-</button>
-            <button type="button" onclick="abrirModalCantidad('${esc(p.id_producto)}')" title="Clic para fijar cantidad exacta"
+            <button type="button" data-qty-prod="${escHtml(p.id_producto)}" onclick="abrirModalCantidad('${esc(p.id_producto)}')" title="Clic para fijar cantidad exacta"
               class="input-obsidian min-w-[3.5rem] px-2 h-8 rounded-lg text-center font-extrabold text-sm ${cant > 0 ? 'text-amber-300 border-amber-400/60' : 'text-slate-200'} hover:border-amber-400 transition">${cant}</button>
             <button type="button" onclick="ajustarItem('${esc(p.id_producto)}', 1)" class="btn-gold w-9 h-8 rounded-lg font-extrabold">+</button>
             ${p.unidades_combo > 1 ? `<button type="button" onclick="ajustarItem('${esc(p.id_producto)}', ${p.unidades_combo})" class="px-2 h-8 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-xs font-bold">+${p.unidades_combo}</button>` : ''}
@@ -1432,6 +1569,9 @@
   function procesarCodigoPistola(codigoRaw) {
     const codigo = String(codigoRaw || '').trim();
     if (!codigo) return;
+
+    // Se apaga automáticamente tras procesar la lectura para evitar disparos accidentales
+    toggleEscanerMesa(false);
 
     const prod = buscarProductoPorCodigo(codigo);
 
@@ -1480,22 +1620,15 @@
     e.stopPropagation();
     _scanBuffer = '';
 
+    // Solo procesa lectura automática de código si el botón Escanear de la mesa fue activado
+    if (!state.escanerMesaActivo) return;
+
     const q = e.target.value.trim();
     if (!q) return;
 
-    const prod = buscarProductoPorCodigo(q);
-    if (prod) {
-      e.target.value = '';
-      renderCatalogo();
-      if (state.mesaActivaId) {
-        ajustarItem(prod.id_producto, 1);
-        toast(`+1 ${prod.nombre}`);
-      }
-    } else if (/^[0-9A-Za-z\-_]{4,}$/.test(q) && !q.includes(' ')) {
-      e.target.value = '';
-      renderCatalogo();
-      procesarCodigoPistola(q);
-    }
+    e.target.value = '';
+    renderCatalogo();
+    procesarCodigoPistola(q);
   }
 
   function renderConsumo() {
@@ -1589,6 +1722,8 @@
   }
 
   function ajustarItem(idProducto, delta) {
+    soltarFocoBoton();
+    _ultimaInteraccionCatalogo = Date.now();
     const idMesa = state.mesaActivaId;
     if (!idMesa || !idProducto || !delta) return;
     const actualItem = state.cuentas.find(c => c.id_mesa === idMesa && c.id_producto === idProducto);
@@ -1599,6 +1734,8 @@
   }
 
   function fijarCantidadExacta(idProducto, cantidadExacta) {
+    soltarFocoBoton();
+    _ultimaInteraccionCatalogo = Date.now();
     const idMesa = state.mesaActivaId;
     if (!idMesa || !idProducto) return;
 
@@ -1608,9 +1745,8 @@
 
     _syncEpoch++;
     aplicarCantidadExactaLocal(idMesa, idProducto, nuevaCant, state.trabajador, hora);
-    renderTodo();
+    renderTodo(false);
 
-    // Guarda el estado exacto deseado: reintentar N veces por mal internet siempre envía la misma cantidad exacta
     _pendientesSet[key] = {
       action: 'set_item',
       action_id: 'set_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
@@ -1676,7 +1812,7 @@
             if (cantidadPendientes() === 0) {
               if (res.mesas) state.mesas = res.mesas;
               if (res.cuentas) state.cuentas = res.cuentas;
-              renderTodo();
+              renderTodo(false);
             } else {
               actualizarBadgeSync('saving');
             }
@@ -1906,7 +2042,7 @@
           });
         }
 
-        renderTodo();
+        renderTodo(false);
         toast(esUnion
           ? `Cuentas unidas en ${destino.nombre_mesa.toUpperCase()}`
           : `Cuenta movida a ${destino.nombre_mesa.toUpperCase()}`);
@@ -1914,14 +2050,14 @@
         state.mesas = prevMesas;
         state.cuentas = prevCuentas;
         if (state.mesaActivaId === destino.id_mesa) abrirMesa(prevMesaActivaId);
-        else renderTodo();
+        else renderTodo(false);
         toast((res && res.error) ? res.error : 'No se pudo mover la mesa');
       }
     } catch (e) {
       state.mesas = prevMesas;
       state.cuentas = prevCuentas;
       if (state.mesaActivaId === destino.id_mesa) abrirMesa(prevMesaActivaId);
-      else renderTodo();
+      else renderTodo(false);
       toast('Error de conexión al mover la mesa');
     } finally {
       state.moviendoMesa = false;
@@ -1989,7 +2125,7 @@
         state.mesas = res.mesas;
         _ultimoGuardadoTs = Date.now();
         _syncEpoch++;
-        renderTodo();
+        renderTodo(false);
         toast('Datos guardados');
       }
     } catch (e) {
@@ -2084,7 +2220,7 @@
         _ultimoGuardadoTs = Date.now();
         _syncEpoch++;
         cerrarModal('modalNuevaMesa');
-        renderTodo();
+        renderTodo(false);
         toast('Mesa creada');
       } else {
         toast(res.error || 'No se pudo crear la mesa');
@@ -2220,6 +2356,7 @@
   }
 
   function abrirAdmin() {
+    toggleEscanerMesa(false);
     document.getElementById('modalAdmin').classList.replace('hidden', 'flex');
     if (state.pin) {
       document.getElementById('adminPinBox').classList.add('hidden');
@@ -2377,11 +2514,13 @@
         imagen_url: document.getElementById('pImagenUrl').value.trim()
       });
       if (res.ok) {
-        state.productos = res.productos;
-        state.productosAdmin = res.productos_admin;
+        state.productos = deduplicarProductos(res.productos || []);
+        _firmaProductosActual = calcularFirmaProductos(state.productos);
+        state.productosAdmin = res.productos_admin || [];
         limpiarFormProd();
         renderAdminListas();
-        renderTodo();
+        renderCategorias();
+        renderTodo(true);
         toast('Producto guardado en Google Sheets');
       } else {
         toast(res.error || 'Error guardando');
@@ -2398,7 +2537,7 @@
       const res = await apiPost({ action: 'actualizar_tasa', pin: state.pin, tasa_bs: val });
       if (res.ok) {
         state.config = res.config;
-        renderTodo();
+        renderTodo(true);
         toast(`Tasa actualizada a ${val.toFixed(2)} Bs en todo el sistema`);
       } else {
         toast(res.error || 'Error actualizando tasa');
@@ -2440,7 +2579,7 @@
     if (!nuevo) return;
     try {
       const res = await apiPost({ action: 'renombrar_mesa', pin: state.pin, id_mesa: id, nombre_mesa: nuevo, trabajador: state.trabajador });
-      if (res.ok) { state.mesas = res.mesas; renderAdminListas(); renderTodo(); toast('Mesa renombrada'); }
+      if (res.ok) { state.mesas = res.mesas; renderAdminListas(); renderTodo(false); toast('Mesa renombrada'); }
     } catch (e) {
       toast('Error renombrando mesa');
     }
@@ -2458,7 +2597,7 @@
     if (!ok) return;
     try {
       const res = await apiPost({ action: 'eliminar_mesa', pin: state.pin, id_mesa: id });
-      if (res.ok) { state.mesas = res.mesas; state.cuentas = res.cuentas; renderAdminListas(); renderTodo(); toast('Mesa eliminada'); }
+      if (res.ok) { state.mesas = res.mesas; state.cuentas = res.cuentas; renderAdminListas(); renderTodo(false); toast('Mesa eliminada'); }
     } catch (e) {
       toast('Error eliminando mesa');
     }
@@ -2484,6 +2623,7 @@
       return;
     }
 
+    // Escaneo permitido únicamente en el campo Código de barras del formulario Admin
     if (state.capturandoCodigoForm || (document.activeElement && document.activeElement.id === 'pCodigo')) {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -2497,9 +2637,21 @@
       return;
     }
 
+    // Ignorar cualquier lectura láser mientras no se haya presionado "📷 Escanear" dentro de la mesa
+    if (!state.mesaActivaId || !state.escanerMesaActivo) {
+      _scanBuffer = '';
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      toggleEscanerMesa(false);
+      toast('Escáner cancelado');
+      return;
+    }
+
     const tag = document.activeElement ? document.activeElement.tagName : '';
-    if (tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (tag === 'INPUT') return;
+    if (tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'INPUT') return;
     if (e.ctrlKey || e.altKey || e.metaKey) return;
 
     if (e.key === 'Enter') {
